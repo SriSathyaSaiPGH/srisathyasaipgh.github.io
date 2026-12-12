@@ -35,6 +35,17 @@
     videoFocusX: 50,    // % across the video to centre on
     videoFocusY: 40,    // % down the video to centre on
     videoFeather: 35,   // % of the video area that fades into the slide
+    bhajanLayout: 'A',  // A: words + video side by side; B1: words + meaning, video faded behind;
+                        // B2: words + meaning with the video between; B3: words + meaning together, video on the outer side
+    lyricsSide: 'left', // in the B layouts: 'left' = words left, meaning right; 'right' = the other way round
+    aarthiVideo: 'https://www.youtube.com/watch?v=NmNJ6hrbo-I',   // the Aarthi: a full-screen video slide added right after
+                        // the "Om Jai Jagadeesha Hare" slide in every deck, whose words are then hidden (empty = keep the words)
+    aarthiOn: true,
+    aarthiSound: false, // play the Aarthi video with its sound (off: silent)
+    saiGayatriVideo: 'https://www.youtube.com/watch?v=yFaQ2onJojw',   // Sai Gayatri: a full-screen video slide right after
+                        // the Announcements slide, in place of the Silence slide that follows it (empty = keep the Silence slide)
+    saiGayatriOn: true,
+    saiGayatriSound: false,
   };
 
   let state = { settings: { ...DEFAULT_SETTINGS }, decks: {}, custom: [], hide: [], unhide: [], edits: {}, banner: '', ticker: { text: '', on: false, speed: 'slow' }, photo: { on: false, file: '', mode: 'same', seed: 1, pins: {} } };
@@ -300,10 +311,12 @@
     const keys = new Set(gen.map(g => g.key));
     const orphans = activeCustom().filter(c => c.after !== '__start__' && !keys.has(c.after));
 
+    autoPlan = planAutoVideos(gen);
     seq = [];
     (byAnchor.__start__ || []).forEach(c => seq.push({ custom: c }));
     gen.forEach((it, idx) => {
       seq.push({ item: it });
+      (autoPlan.after[it.key] || []).forEach(c => seq.push({ custom: c, aarthi: true }));   // videos in every deck
       (byAnchor[it.key] || []).forEach(c => seq.push({ custom: c }));
       const nextSlot = gen[idx + 1] ? gen[idx + 1].slot : null;
       if (nextSlot !== it.slot) orphans.filter(c => c.slot === it.slot).forEach(c => seq.push({ custom: c, orphan: true }));
@@ -313,8 +326,8 @@
     for (const en of seq) {
       if (en.item) {
         const k = en.item.key;
-        en.hidden = state.hide.includes(k) || (en.item.hiddenSR && !state.unhide.includes(k));
-      } else en.hidden = !!en.custom.hidden;
+        en.hidden = state.hide.includes(k) || (autoHidden(en.item) && !state.unhide.includes(k));
+      } else en.hidden = en.aarthi ? state.hide.includes(entryKeyOf(en)) : !!en.custom.hidden;
     }
 
     // background rotation per role
@@ -337,6 +350,32 @@
     });
     if (cur >= pages.length) cur = Math.max(0, pages.length - 1);
   }
+
+  // Videos in every deck (Settings → Videos in every deck): the Aarthi right after "Om Jai Jagadeesha Hare", and
+  // Sai Gayatri right after the Announcements slide, in place of the Silence slide that follows it. The slide each
+  // one stands in for is hidden; it can be shown again in the Edit tab.
+  const AARTHI_TITLE = /\bja[iy]\s*jagad(?:ee|i|e)?sh/;
+  const plainTitle = t => String(t || '').toLowerCase().replace(/[^a-z]+/g, ' ').trim();
+  function autoClip(urlKey, onKey) { const s = state.settings; return s[onKey] !== false && s[urlKey] ? (player.parse(s[urlKey])[0] || null) : null; }
+  function aarthiClip() { return autoClip('aarthiVideo', 'aarthiOn'); }
+  let autoPlan = { after: {}, hide: {} };
+  function planAutoVideos(gen) {
+    const plan = { after: {}, hide: {} }, s = state.settings;
+    const add = (anchor, id, name, urlKey, soundKey, hides) => {
+      (plan.after[anchor.key] = plan.after[anchor.key] || []).push({ id: 'auto-' + id + '-' + anchor.key, type: 'video', title: name, autoName: name,
+        url: s[urlKey], sound: !!s[soundKey], after: anchor.key, slot: anchor.slot });
+      if (hides) plan.hide[hides.key] = name;
+    };
+    if (autoClip('aarthiVideo', 'aarthiOn')) gen.forEach(it => { if (AARTHI_TITLE.test(plainTitle(it.title))) add(it, 'aarthi', 'Aarthi', 'aarthiVideo', 'aarthiSound', it); });
+    if (autoClip('saiGayatriVideo', 'saiGayatriOn')) gen.forEach((it, i) => {
+      if (!/^announcements?$/.test(plainTitle(it.title))) return;
+      const nx = gen[i + 1];
+      if (nx && /^silence\b/.test(plainTitle(nx.title))) add(nx, 'saigayatri', 'Sai Gayatri', 'saiGayatriVideo', 'saiGayatriSound', nx);
+      else add(it, 'saigayatri', 'Sai Gayatri', 'saiGayatriVideo', 'saiGayatriSound', null);
+    });
+    return plan;
+  }
+  const autoHidden = it => it.hiddenSR || !!autoPlan.hide[it.key];   // hidden unless someone chose Show
 
   // A change made here applies if it was kept for every session, or if it was made for this session's date.
   function editApplies(e) { return e && (!e.onlyDate || e.onlyDate === (model && model.date)); }
@@ -392,6 +431,7 @@
     if (en.custom) {
       const c = en.custom;
       if (c.type === 'darshan') return { role: 'darshan', pages: [{ kind: 'darshan' }] };
+      if (c.type === 'video') return { role: 'darshan', pages: [{ kind: 'fsvideo', clip: player.parse(c.url || '')[0] || null, sound: !!c.sound }] };
       if (c.type === 'image') return { role: 'info', pages: [{ kind: 'image' }] };
       const body = (c.body || '').trim();
       if (!body) return { role: 'card', pages: [{ kind: 'card' }] };
@@ -544,7 +584,7 @@
 
   /* ---------------- rendering ---------------- */
   function videoWanted(p) {
-    if (!player.clips.length || !videoForced) return false;
+    if (!player.clips.length || !videoForced || p.kind === 'fsvideo') return false;
     if (p.kind === 'darshan') return true;
     const on = state.settings.videoOn;
     if (on === 'off') return false;
@@ -594,19 +634,30 @@
     const wantVideo = videoWanted(p);
     const vs = videoSettings();
     let colClass = 'center';
+    const duo = duoFor(p);   // words and meaning side by side (layouts B1, B2, B3)
     // keep the last geometry while the video fades out, so it doesn't jump
-    const setGeom = g => { stage.classList.remove('vs-left', 'vs-right', 'vs-big'); stage.classList.add(g); };
+    const setGeom = g => { stage.classList.remove('vs-left', 'vs-right', 'vs-big', 'vs-bg', 'vs-hole', 'hole-l', 'hole-r', 'hole-m'); stage.classList.add(...g.split(' ')); };
+    stage.classList.toggle('duo', !!duo);
+    stage.classList.toggle('ph-hole', !!(duo && duo.hole));
+    stage.classList.toggle('ph-none', !!(duo && !duo.hole));
+    if (duo && duo.hole) {
+      stage.style.setProperty('--hx', duo.hole[0] + 'px'); stage.style.setProperty('--hw', duo.hole[1] + 'px');
+      stage.style.setProperty('--phx', Math.round(duo.hole[0] + duo.hole[1] / 2) + 'px');
+    }
     if (p.kind === 'darshan') setGeom('vs-big');
+    else if (duo) { if (wantVideo) setGeom(duo.hole ? 'vs-hole ' + duo.holeEdge : 'vs-bg'); }
     else if (wantVideo) { setGeom(vs.videoSide === 'right' ? 'vs-right' : 'vs-left'); colClass = vs.videoSide === 'right' ? 'left' : 'right'; }
     else if (photoVisible(p)) colClass = vs.videoSide === 'right' ? 'left' : 'right';   // make room for Swami's photo
     stage.classList.toggle('video-on', p.kind === 'darshan' || wantVideo);
+    stage.classList.toggle('is-aarthi', p.kind === 'fsvideo');
+    aarthi.onSlide(p.kind === 'fsvideo' ? p.clip : null, !!p.sound);
     stage.classList.toggle('is-title', p.kind === 'title');                 // no top text on the title slide
     stage.classList.toggle('is-cover', p.kind === 'title' && !!state.cover && !!coverSrc(state.cover)); // a full picture replaces the title slide
     layoutVideo();
     player.setActive(wantVideo);
 
     renderPhoto(p);
-    slideEl.innerHTML = slideHtml(p, colClass);
+    slideEl.innerHTML = duo ? duoHtml(p, duo) : slideHtml(p, colClass);
     renderNext(p);
     placeNext();
     applyLayout();
@@ -652,8 +703,40 @@
 
   // The meaning shows under the words on the last page, for Sai Rhythms slides, slides edited
   // here and slides added here alike (when "Show the meaning" is on).
+  function meaningText(p) { return String((p.en.item ? p.en.item.meaning : (p.en.custom && p.en.custom.meaning)) || '').trim(); }
+  // Layouts B1–B3: words and meaning in two columns. Bhajans without a meaning keep layout A.
+  // Returns where the words, the meaning and the free space (for the video or Swami's photo) go, in stage pixels.
+  function duoFor(p) {
+    const s = state.settings, L = s.bhajanLayout || 'A';
+    if (!p || L === 'A' || p.kind !== 'lyrics' || !s.showMeaning) return null;
+    const m = meaningText(p); if (!m) return null;
+    const M = 38, G = 28, wordsLeft = s.lyricsSide !== 'right', vRight = (videoSettings().videoSide || 'left') === 'right';
+    if (L === 'B1') {            // video faded behind both columns
+      const lw = 1080, mw = 1920 - 2 * M - G - lw;
+      return wordsLeft ? { L, m, lyr: [M, lw], mean: [M + lw + G, mw], hole: null } : { L, m, mean: [M, mw], lyr: [M + mw + G, lw], hole: null };
+    }
+    if (L === 'B2') {            // free space (video or photo) between words and meaning
+      const hw = 440, lw = 940, mw = 1920 - 2 * M - hw - lw;
+      return wordsLeft ? { L, m, lyr: [M, lw], hole: [M + lw, hw], mean: [M + lw + hw, mw], holeEdge: 'hole-m' }
+                       : { L, m, mean: [M, mw], hole: [M + mw, hw], lyr: [M + mw + hw, lw], holeEdge: 'hole-m' };
+    }
+    // B3: free space on the outer side (the Video side setting), words and meaning next to each other
+    const hw = 540, lw = 900, mw = 1920 - hw - M - G - lw;
+    const x0 = vRight ? M : hw;
+    const g = { L, m, hole: vRight ? [1920 - hw, hw] : [0, hw], holeEdge: vRight ? 'hole-r' : 'hole-l' };
+    if (wordsLeft) { g.lyr = [x0, lw]; g.mean = [x0 + lw + G, mw]; } else { g.mean = [x0, mw]; g.lyr = [x0 + mw + G, lw]; }
+    return g;
+  }
+  function duoHtml(p, d) {
+    const it = p.en.item, c = p.en.custom;
+    const title = it ? it.title : (c.title || '');
+    const pageNote = p.pageCount > 1 ? `<div class="s-page">${p.pageNo} of ${p.pageCount}</div>` : '';
+    const at = ([x, w]) => `style="left:${x}px;width:${w}px"`;
+    return `<div class="col duo-lyr" ${at(d.lyr)}><div class="panel"><h1 class="s-title">${esc(title)}</h1>${leadHtml(it)}<div class="s-rule"></div><div class="s-lyrics scroller">${p.lines.map(l => `<div>${esc(l)}</div>`).join('')}</div>${pageNote}</div></div>`
+      + `<div class="col duo-mean" ${at(d.mean)}><div class="panel"><div class="s-mlabel">Meaning</div><div class="s-rule"></div><div class="s-mtext">${esc(d.m)}</div></div></div>`;
+  }
   function meaningHtml(p) {
-    const m = p.en.item ? p.en.item.meaning : (p.en.custom && p.en.custom.meaning);
+    const m = meaningText(p);
     return state.settings.showMeaning && m && p.pageNo === p.pageCount ? `<div class="s-meaning">${esc(m)}</div>` : '';
   }
   function slideHtml(p, colClass) {
@@ -668,6 +751,8 @@
         return `<div class="col ${colClass === 'center' ? 'full' : colClass}"><div class="s-card">${esc(title)}</div></div>`;
       case 'darshan':
         return '';
+      case 'fsvideo':   // shows under the video while it loads, after it ends, or if it can't play
+        return `<div class="col full"><div class="s-card">${esc(title || 'Video')}</div>${p.clip ? '' : '<div class="s-card-sub">Add a YouTube link to this slide in the Edit tab.</div>'}</div>`;
       case 'image': {
         const src = absUrl(c.image || '');
         return `<div class="col ${colClass === 'center' ? 'full' : colClass} has-image">${title ? `<h1 class="s-title">${esc(title)}</h1>` : ''}${src ? `<img class="s-image" src="${esc(src)}" alt="${esc(title)}">` : '<div class="s-meaning">Add a picture link to this slide in Edit slides.</div>'}</div>`;
@@ -684,8 +769,17 @@
     return '';
   }
 
-  function fitText() {
-    const col = slideEl.querySelector('.col');
+  function fitText() { fitMain(); fitMeaning(); }
+  function fitMeaning() {
+    const mcol = slideEl.querySelector('.duo-mean'); if (!mcol) return;
+    const box = mcol.querySelector('.panel');
+    let km = zoom, guard = 0;
+    box.style.setProperty('--km', km);
+    const over = () => box.scrollHeight > box.clientHeight + 2 || box.scrollHeight > mcol.clientHeight + 2 || box.scrollWidth > box.clientWidth + 2;
+    while (over() && km > 0.45 && guard++ < 60) { km -= 0.04; box.style.setProperty('--km', km.toFixed(2)); }
+  }
+  function fitMain() {
+    const col = slideEl.querySelector('.duo-lyr') || slideEl.querySelector('.col');
     if (!col) return;
     const box = col.querySelector('.panel') || col;
     const sc = box.querySelector('.scroller');
@@ -794,7 +888,8 @@
     stage.style.setProperty('--vw', vw + 'px');
     stage.style.setProperty('--feather', Math.max(0, Math.min(70, +s.videoFeather || 0)) + '%');
     const el = $('#video-frame').firstElementChild; if (!el) return;
-    const W = stage.classList.contains('vs-big') ? 1920 : vw, H = 1080;
+    const W = stage.classList.contains('vs-big') || stage.classList.contains('vs-bg') ? 1920
+      : stage.classList.contains('vs-hole') ? (parseFloat(stage.style.getPropertyValue('--hw')) || vw) : vw, H = 1080;
     const base = Math.max(W / 16, H / 9), z = Math.max(1, (+s.videoZoom || 100) / 100);
     const w = 16 * base * z, h = 9 * base * z;
     let left = W / 2 - (+s.videoFocusX / 100) * w, top = H / 2 - (+s.videoFocusY / 100) * h;
@@ -829,7 +924,7 @@
       const changed = JSON.stringify(clips) !== JSON.stringify(this.clips);
       this.clips = clips;
       if (!clips.length) { this.stop(); return; }
-      if (!this.apiRequested) { this.apiRequested = true; const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s); }
+      if (!this.apiRequested) { this.apiRequested = true; if (ytApiReady) this.create(); else loadYouTubeApi(); }
       else if (this.ready && changed) { this.idx = 0; this.load(); }
     },
     create() {
@@ -854,13 +949,95 @@
     stop() { try { this.yt && this.yt.stopVideo(); } catch { } },
     setActive(on) { this.active = on; },
   };
-  window.onYouTubeIframeAPIReady = () => { if (player.clips.length) player.create(); };
+  let ytApiReady = false, ytApiRequested = false;
+  function loadYouTubeApi() {
+    if (ytApiRequested) return; ytApiRequested = true;
+    const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s);
+  }
+  window.onYouTubeIframeAPIReady = () => {
+    ytApiReady = true;
+    if (player.clips.length && !player.yt) player.create();
+    if (aarthi.clip && !aarthi.yt) aarthi.create();
+  };
+
+  /* ---------------- full-screen video slides (the Aarthi and any added in the Edit tab) ---------------- */
+  // A video plays full screen, with sound, when its slide comes up. Moving off the slide pauses it; coming back to
+  // the same video carries on, and "Start again" on the control page restarts it.
+  const clipKey = c => c ? c.id + '@' + (c.start || 0) + '-' + (c.end || '') : '';
+  const aarthi = {
+    yt: null, ready: false, clip: null, here: false, state: 'idle', muted: false, wantSound: false, startedFor: '', checkTimer: null,
+    configure() { /* nothing to prepare: the player is made when the first video slide comes up */ },
+    create() {
+      if (!this.clip || this.yt) return;
+      this.yt = new YT.Player('aarthi-player', {
+        width: '1920', height: '1080', videoId: this.clip.id,
+        playerVars: { autoplay: 0, controls: 0, rel: 0, playsinline: 1, iv_load_policy: 3, disablekb: 1, fs: 0, modestbranding: 1, start: this.clip.start || 0, end: this.clip.end, origin: location.origin },
+        events: {
+          onReady: () => { this.ready = true; if (this.here) this.start(); },
+          onStateChange: ev => {
+            const S = YT.PlayerState;
+            if (ev.data === S.PLAYING) this.state = 'playing';
+            else if (ev.data === S.PAUSED) this.state = 'paused';
+            else if (ev.data === S.ENDED) { this.state = 'ended'; this.startedFor = ''; }
+            // the video covers the slide only while it is actually showing; before it starts (or if it can't load)
+            // and after it ends, the slide's title card shows instead
+            stage.classList.toggle('aarthi-live', this.state === 'playing' || this.state === 'paused' || ev.data === S.BUFFERING && this.state !== 'loading');
+            broadcastStatus();
+          },
+          onError: () => { this.state = 'error'; stage.classList.remove('aarthi-live'); broadcastStatus(); toast('This video couldn’t be played. Check its YouTube link (the Aarthi link is in Settings).', true, 6000); },
+        },
+      });
+    },
+    onSlide(clip, sound = false) {
+      if (!clip) { if (this.here) { this.here = false; this.pause(); } return; }
+      const same = clipKey(clip) === clipKey(this.clip);
+      if (this.here && same) { if (sound !== this.wantSound) { this.wantSound = sound; this.applySound(); } return; }
+      this.wantSound = sound;
+      this.here = true;
+      if (!same) { this.clip = clip; this.startedFor = ''; this.state = 'idle'; stage.classList.remove('aarthi-live'); }
+      if (!this.yt) { if (ytApiReady) this.create(); else loadYouTubeApi(); return; }
+      if (this.startedFor === clipKey(clip) && this.state === 'paused') this.resume(); else this.start();
+    },
+    start() {
+      if (!this.clip) return;
+      if (!this.ready) { this.state = 'loading'; return; }
+      this.startedFor = clipKey(this.clip); this.state = 'loading';
+      if (!this.wantSound) this.silent();
+      this.yt.loadVideoById({ videoId: this.clip.id, startSeconds: this.clip.start || 0, endSeconds: this.clip.end });
+      this.applySound();
+    },
+    resume() { if (this.ready) { this.applySound(); this.yt.playVideo(); } },
+    // Each video slide plays with or without its sound (the slide's "Play with sound"; Settings for the Aarthi).
+    applySound() { if (this.wantSound) this.soundOn(); else this.silent(); },
+    silent() { clearTimeout(this.checkTimer); try { this.yt.mute(); } catch { } this.muted = true; broadcastStatus(); },
+    pause() { try { if (this.ready && this.state === 'playing') this.yt.pauseVideo(); } catch { } },
+    stop() { this.here = false; try { this.yt && this.yt.stopVideo(); } catch { } this.state = 'idle'; stage.classList.remove('aarthi-live'); },
+    // Browsers only allow sound once someone has clicked or pressed a key on the slides window (pressing F does it).
+    // If sound is blocked, the video plays muted and the control page offers "Turn the sound on".
+    soundOn() {
+      try { this.yt.unMute(); this.yt.setVolume(100); this.muted = false; } catch { }
+      clearTimeout(this.checkTimer);
+      this.checkTimer = setTimeout(() => {
+        if (!this.here || !this.ready) return;
+        const st = this.yt.getPlayerState();
+        if (st !== YT.PlayerState.PLAYING && st !== YT.PlayerState.ENDED && st !== YT.PlayerState.BUFFERING) { this.yt.mute(); this.muted = true; this.yt.playVideo(); broadcastStatus(); }
+        else { this.muted = this.yt.isMuted(); broadcastStatus(); }
+      }, 2500);
+    },
+    command(act) {
+      if (!this.clip || !this.ready) return;
+      if (act === 'restart') this.start();
+      else if (act === 'toggle') { if (this.state === 'playing') this.yt.pauseVideo(); else if (this.state === 'ended' || this.state === 'idle') this.start(); else this.resume(); }
+      else if (act === 'sound') { if (this.muted) { this.wantSound = true; this.soundOn(); } else { this.wantSound = false; this.silent(); } }
+    },
+  };
 
   /* ---------------- editor drawer ---------------- */
   function entryLabel(en) {
     if (en.custom) {
       const c = en.custom;
-      const kind = c.type === 'image' ? 'Picture' : c.type === 'darshan' ? 'Darshan video' : 'Text';
+      if (en.aarthi) return { title: `${c.title} video`, sub: `Full-screen video, ${c.sound ? 'with sound' : 'no sound'}, set in Settings → Videos in every deck` };
+      const kind = c.type === 'image' ? 'Picture' : c.type === 'darshan' ? 'Darshan video' : c.type === 'video' ? (c.sound ? 'Full-screen video with sound' : 'Full-screen video, no sound') : 'Text';
       return { title: c.title || (c.type === 'darshan' ? 'Darshan video' : 'Untitled slide'), sub: `Added here, ${kind.toLowerCase()}${c.onlyDate ? ', this session only' : ''}${en.orphan ? ' (the slide it followed is gone from the list)' : ''}` };
     }
     const it = en.item;
@@ -868,6 +1045,7 @@
     const bits = [];
     if (it.isSong) bits.push(it.singer ? `Bhajan, ${it.singer}` : 'Bhajan'); else bits.push(it.html ? 'Information' : 'Prayer');
     if (it.pitch) bits.push(`pitch ${it.pitch}`);
+    if (autoPlan.hide[it.key]) bits.push(`hidden: the ${autoPlan.hide[it.key]} video plays after it`);
     if (it.hiddenSR) bits.push('hidden on Sai Rhythms');
     if (it.edited) bits.push(state.edits[it.key] && state.edits[it.key].onlyDate ? 'edited for this session' : 'edited here');
     return { title: it.title, sub: bits.join(', ') };
@@ -876,16 +1054,17 @@
     const curEn = !live && pages[cur] ? pages[cur].en : null;
     return seq.map(en => {
       const { title, sub } = entryLabel(en);
-      return { key: entryKeyOf(en), title, sub, section: en.item ? (en.item.slot || '') : '', hidden: !!en.hidden, custom: !!en.custom, cur: en === curEn };
+      return { key: entryKeyOf(en), title, sub, section: en.item ? (en.item.slot || '') : '', hidden: !!en.hidden, custom: !!en.custom && !en.aarthi, aarthi: !!en.aarthi, cur: en === curEn };
     });
   }
   const findEntry = key => seq.find(en => entryKeyOf(en) === key);
   function toggleHidden(en) {
-    if (en.custom) en.custom.hidden = !en.custom.hidden;
+    if (en.aarthi) { const k = entryKeyOf(en); state.hide = en.hidden ? state.hide.filter(x => x !== k) : [...state.hide, k]; }
+    else if (en.custom) en.custom.hidden = !en.custom.hidden;
     else {
-      const k = en.item.key;
-      if (en.hidden) { state.hide = state.hide.filter(x => x !== k); if (en.item.hiddenSR && !state.unhide.includes(k)) state.unhide.push(k); }
-      else { state.unhide = state.unhide.filter(x => x !== k); if (!en.item.hiddenSR) state.hide.push(k); }
+      const k = en.item.key, auto = autoHidden(en.item);
+      if (en.hidden) { state.hide = state.hide.filter(x => x !== k); if (auto && !state.unhide.includes(k)) state.unhide.push(k); }
+      else { state.unhide = state.unhide.filter(x => x !== k); if (!auto) state.hide.push(k); }
     }
     afterEdit();
   }
@@ -893,8 +1072,8 @@
     const keep = pages[cur] && pages[cur].en;
     build();
     let idx = -1;
-    if (focusEntryMatch) idx = pages.findIndex(p => p.en.custom === focusEntryMatch);
-    if (idx < 0 && keep) idx = pages.findIndex(p => (keep.item && p.en.item && p.en.item.key === keep.item.key) || (keep.custom && p.en.custom === keep.custom));
+    if (focusEntryMatch) idx = pages.findIndex(p => p.en.custom && p.en.custom.id === focusEntryMatch.id);
+    if (idx < 0 && keep) idx = pages.findIndex(p => (keep.item && p.en.item && p.en.item.key === keep.item.key) || (keep.custom && p.en.custom && p.en.custom.id === keep.custom.id));
     cur = idx >= 0 ? idx : Math.min(cur, Math.max(0, pages.length - 1));
     render(); saveState();
   }
@@ -910,37 +1089,55 @@
     const date = model && model.date ? model.date : '';
     const en = findEntry(key);
     if (!en) return null;
+    if (en.aarthi) return { kind: 'aarthi', key, date };
     if (en.custom) {
       const c = en.custom;
-      return { kind: 'custom', key, date, data: { type: c.type || 'text', title: c.title || '', body: c.body || '', meaning: c.meaning || '', image: c.image || '', video: c.video !== false, onlyDate: !!c.onlyDate } };
+      return { kind: 'custom', key, date, data: { type: c.type || 'text', title: c.title || '', body: c.body || '', meaning: c.meaning || '', image: c.image || '', url: c.url || '', sound: !!c.sound, video: c.video !== false, onlyDate: !!c.onlyDate } };
     }
     const it = en.item, e = state.edits[it.key], has = editApplies(e) ? e : {};
     const show = itemFields(it), values = {};
     for (const f of show) values[f] = typeof has[f] === 'string' ? has[f] : (it.orig[f] || '');
     return { kind: 'item', key, date, isTitle: it.kind === 'title', show, values, onlyDate: e ? !!e.onlyDate : !!it.isSong, hasEdit: !!e };
   }
-  function saveCustom({ key, after, data }) {
+  function saveCustom({ key, after, data, stay }) {
     data = data || {};
-    const clean = { type: ['text', 'image', 'darshan'].includes(data.type) ? data.type : 'text', title: String(data.title || '').trim(), body: String(data.body || '').replace(/\s+$/, ''),
-      meaning: String(data.meaning || '').trim(), image: String(data.image || '').trim(), video: data.video !== false, onlyDate: data.onlyDate && model && model.date ? model.date : '' };
+    const clean = { type: ['text', 'image', 'darshan', 'video'].includes(data.type) ? data.type : 'text', title: String(data.title || '').trim(), body: String(data.body || '').replace(/\s+$/, ''),
+      meaning: String(data.meaning || '').trim(), image: String(data.image || '').trim(), url: String(data.url || '').trim(), sound: !!data.sound, video: data.video !== false, onlyDate: data.onlyDate && model && model.date ? model.date : '' };
     let target;
     const en = key ? findEntry(key) : null;
+    if (en && en.aarthi) return;   // the Aarthi is set in Settings
     if (en && en.custom) { Object.assign(en.custom, clean); target = en.custom; }
     else {
-      const a = after && after !== '__start__' ? findEntry(after) : null;
       target = { id: uid(), hidden: false, ...clean };
-      if (!a) { target.after = '__start__'; target.slot = ''; state.custom.unshift(target); }
-      else if (a.item) {
-        target.after = a.item.key; target.slot = a.item.slot;
-        // place before any slides already anchored to the same item → appears right after it
-        const firstIdx = state.custom.findIndex(c => c.after === a.item.key);
-        if (firstIdx >= 0) state.custom.splice(firstIdx, 0, target); else state.custom.push(target);
-      } else {
-        target.after = a.custom.after; target.slot = a.custom.slot;
-        state.custom.splice(state.custom.indexOf(a.custom) + 1, 0, target);
-      }
+      // '__end__': after the last slide of the session (used when no deck slide is showing)
+      placeAfter(target, after === '__end__' ? (seq[seq.length - 1] || null) : after && after !== '__start__' ? findEntry(after) : null);
     }
-    afterEdit(target);
+    afterEdit(stay ? null : target);   // "stay": keep showing the current slide (adding during a session)
+  }
+  // Put an added slide right after another slide (null: at the very start).
+  function placeAfter(c, a) {
+    if (!a) { c.after = '__start__'; c.slot = ''; state.custom.unshift(c); return; }
+    if (a.item || a.aarthi) {
+      const k = a.item ? a.item.key : a.custom.after;
+      c.after = k; c.slot = a.item ? a.item.slot : a.custom.slot;
+      // before any slides already anchored to the same item, so it appears right after it (and after its Aarthi)
+      const firstIdx = state.custom.findIndex(x => x.after === k);
+      if (firstIdx >= 0) state.custom.splice(firstIdx, 0, c); else state.custom.push(c);
+    } else {
+      c.after = a.custom.after; c.slot = a.custom.slot;
+      state.custom.splice(state.custom.indexOf(a.custom) + 1, 0, c);
+    }
+  }
+  // Move an added slide one place up or down in the session.
+  function moveCustom(key, dir) {
+    const i = seq.findIndex(en => entryKeyOf(en) === key);
+    const en = seq[i]; if (!en || !en.custom || en.aarthi) return;
+    const rest = seq.filter((_, j) => j !== i);
+    const pos = Math.max(0, Math.min(rest.length, i + (dir < 0 ? -1 : 1)));
+    if (pos === i) return;
+    state.custom = state.custom.filter(x => x !== en.custom);
+    placeAfter(en.custom, pos > 0 ? rest[pos - 1] : null);
+    afterEdit(en.custom);
   }
   function saveItem({ key, values, onlyDate }) {
     const en = findEntry(key); if (!en || !en.item) return;
@@ -1085,7 +1282,7 @@
   // Which photo a slide shows ('' = none).
   function photoFor(p) {
     const ph = state.photo || {};
-    if (!ph.on || !p || p.kind === 'title' || p.kind === 'darshan') return '';
+    if (!ph.on || !p || p.kind === 'title' || p.kind === 'darshan' || p.kind === 'fsvideo') return '';
     if (ph.mode !== 'each') return ph.file || '';
     const pin = (ph.pins || {})[entryKeyOf(p.en)];
     if (pin) return pin;
@@ -1143,12 +1340,13 @@
   /* ---------------- arranging text and logos ---------------- */
   // Each design keeps its own offsets (and logo sizes), because what's underneath differs per design.
   const ARRANGE_LABEL = { photo: 'Swami’s photo', logo1: 'first logo', logo2: 'second logo', banner: 'top text', next: 'Next box', clock: 'clock',
-    title: 'title slide text', lyrics: 'bhajan text', info: 'information text', card: 'short slide text' };
+    title: 'title slide text', lyrics: 'bhajan text', info: 'information text', card: 'short slide text',
+    duoLyrics: 'bhajan text (beside meaning)', duoMeaning: 'meaning' };
   let arranging = false, selKey = null, stageScale = 1;
   function textKey(p) {
     if (!p) return null;
     if (p.kind === 'title') return state.cover && coverSrc(state.cover) ? null : 'title';
-    if (p.kind === 'lyrics') return 'lyrics';
+    if (p.kind === 'lyrics') return slideEl.querySelector('.duo-lyr') ? 'duoLyrics' : 'lyrics';
     if (p.kind === 'html' || p.kind === 'prose') return 'info';
     if (p.kind === 'card' || p.kind === 'image') return 'card';
     return null;
@@ -1164,8 +1362,9 @@
     const add = (key, sel) => { const el = $(sel); if (el && !el.hidden) out.push([key, el]); };
     add('banner', '#banner'); add('next', '#next-box'); add('clock', '#clock');
     if ($('#photo').classList.contains('on')) out.push(['photo', $('#photo')]);
-    const tk = textKey(curPage()); const col = slideEl.querySelector('.col');
+    const tk = textKey(curPage()); const col = slideEl.querySelector('.duo-lyr') || slideEl.querySelector('.col');
     if (tk && col) out.push([tk, col]);
+    const mc = slideEl.querySelector('.duo-mean'); if (mc) out.push(['duoMeaning', mc]);
     return out;
   }
   // A design can suggest where things go ("layout" in its design file); what people arrange themselves wins.
@@ -1266,13 +1465,15 @@
     }
     if ('maxLines' in out) out.maxLines = Math.max(4, Math.min(20, out.maxLines));
     if ('nextPos' in out) out.nextPos = out.nextPos === 'other' || out.nextPos === 'video' ? 'other' : 'words';
+    if ('bhajanLayout' in out && !['A', 'B1', 'B2', 'B3'].includes(out.bhajanLayout)) out.bhajanLayout = 'A';
+    if ('lyricsSide' in out && out.lyricsSide !== 'right') out.lyricsSide = 'left';
     return out;
   }
   async function applySettings(values) {
     const s = state.settings, vals = cleanSettings(values);
     const tplChanged = vals.template && vals.template !== s.template;
     Object.assign(s, vals);
-    player.configure(s.videos); renderLogos(); renderOverlays();
+    player.configure(s.videos); aarthi.configure(); renderLogos(); renderOverlays();
     if (tplChanged) { lastBg = ''; await applyTemplate(s.template); }
     afterEditNoSave(); saveState(true);
   }
@@ -1282,14 +1483,14 @@
   async function restoreBackup(data) {
     if (!data || !data.settings) throw new Error('This file isn’t a slides backup.');
     mergeState(data);
-    player.configure(state.settings.videos); renderLogos(); renderOverlays(); lastBg = ''; await applyTemplate(state.settings.template); await loadDeck(true);
+    player.configure(state.settings.videos); aarthi.configure(); renderLogos(); renderOverlays(); lastBg = ''; await applyTemplate(state.settings.template); await loadDeck(true);
     afterEdit(); toast('Backup restored.', false, 2500);
   }
 
   /* ---------------- reload ---------------- */
   async function applySharedChanges() {
     const before = state.settings.template;
-    player.configure(state.settings.videos); renderLogos(); renderOverlays();
+    player.configure(state.settings.videos); aarthi.configure(); renderLogos(); renderOverlays();
     if (state.settings.template !== before || !designCache[state.settings.template]) { lastBg = ''; await applyTemplate(state.settings.template); }
     await loadMappedDesigns();
   }
@@ -1316,6 +1517,7 @@
   }
   $('#viewport').addEventListener('click', e => {
     if (arranging) return;
+    if (live == null && pages[cur] && pages[cur].kind === 'fsvideo' && aarthi.muted && aarthi.wantSound) { aarthi.soundOn(); return; }
     if (e.target.closest('.scroller')) return;   // clicking inside the words shouldn't jump away (use ↑/↓ to scroll them)
     if (e.clientX < window.innerWidth * 0.25) prevSlide(); else nextSlide();
   });
@@ -1412,6 +1614,10 @@
       relay: !!RELAY, hasPin: !!lsGet(LS.pin, ''), saveNote: lastSaveNote,
       scrollPos: (() => { const s = scroller(); return s ? { up: s.scrollTop > 4, down: s.scrollTop + s.clientHeight < s.scrollHeight - 4 } : null; })(),
       edList: editorList(), deckDate: model && model.date ? model.date : '',
+      aarthi: { here: aarthi.here, state: aarthi.state, muted: aarthi.muted, wantSound: aarthi.wantSound,
+        autos: ['Aarthi', 'Sai Gayatri'].map(name => ({ name, slide: pages.findIndex(p => p.en.aarthi && p.en.custom.autoName === name) })).filter(v => v.slide >= 0),
+        title: aarthi.here && pages[cur] && pages[cur].en.custom ? (pages[cur].en.custom.title || 'Video') : '' },
+      layout: (() => { const d = duoFor(curPage()); return d ? d.L : (curPage() && curPage().kind === 'lyrics' && (state.settings.bhajanLayout || 'A') !== 'A' ? 'A-no-meaning' : 'A'); })(),
     });
   }
   if (chan) chan.onmessage = async ev => {
@@ -1422,6 +1628,7 @@
       case 'next': nextSlide(); break;
       case 'prev': prevSlide(); break;
       case 'scroll': scrollWords(m.dir > 0 ? 1 : -1, true); break;
+      case 'aarthi': aarthi.command(m.act); break;
       case 'edHide': { const en = findEntry(m.key); if (en) toggleHidden(en); break; }
       case 'edGoto': gotoEntry(m.key); break;
       case 'edGet': chan.postMessage({ type: 'edData', req: m.req, data: editData(m.key) }); return;
@@ -1429,6 +1636,7 @@
       case 'edSaveItem': saveItem(m); break;
       case 'edResetItem': resetItem(m.key); break;
       case 'edDelete': deleteCustom(m.key); break;
+      case 'edMove': moveCustom(m.key, m.dir); break;
       case 'backupGet': chan.postMessage({ type: 'backup', req: m.req, data: backupData() }); return;
       case 'backupRestore':
         try { await restoreBackup(m.data); chan.postMessage({ type: 'backupDone', req: m.req, ok: true }); }
@@ -1522,7 +1730,7 @@
     await loadState();
     await applyTemplate(state.settings.template);
     await loadDeck(false);
-    player.configure(state.settings.videos);
+    player.configure(state.settings.videos); aarthi.configure();
     renderLogos(); renderOverlays();
     build();
     if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch { } }

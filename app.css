@@ -388,6 +388,34 @@ body.arranging #controls { display: none; }
 }
 body.arranging #photo.on { pointer-events: auto; }
 
+/* ---------- Layouts B1–B3: words and meaning side by side ---------- */
+/* B1: the video fills the slide, faded, behind both columns */
+#stage.vs-bg #video-frame { left: 0; right: auto; width: 1920px; }
+#stage.vs-bg { --mx: linear-gradient(#000, #000); }
+#stage.vs-bg.video-on #video-frame { opacity: .38; }
+/* B2 and B3: the video (or Swami's photo) sits in the free space */
+#stage.vs-hole #video-frame { left: var(--hx); right: auto; width: var(--hw); }
+#stage.vs-hole.hole-r { --mx: linear-gradient(to left, #000 calc(100% - var(--feather)), transparent 100%); }
+#stage.vs-hole.hole-m { --mx: linear-gradient(to right, transparent 0, #000 calc(var(--feather) / 2), #000 calc(100% - var(--feather) / 2), transparent 100%); }
+#stage.ph-hole #photo { left: var(--phx); right: auto; transform: translate(-50%, -50%); }
+#stage.ph-hole #photo img { max-width: calc(var(--hw) - 40px); }
+#stage.ph-none #photo { opacity: 0 !important; }
+.duo-mean .panel { --km: 1; }
+.s-mlabel {
+  font-family: var(--title-font); font-weight: 600; font-size: max(22px, calc(30px * var(--km)));
+  letter-spacing: .08em; text-transform: uppercase; color: var(--accent);
+}
+.duo-mean .s-rule { margin: calc(14px * var(--km)) 0; }
+.s-mtext { font-size: calc(42px * var(--km)); line-height: 1.42; font-style: italic; color: var(--ink); text-wrap: pretty; }
+
+/* ---------- Aarthi video: full screen on the slide that replaces "Om Jai Jagadeesha Hare" ---------- */
+#aarthi-frame { position: absolute; inset: 0; z-index: 8; background: #000; opacity: 0; pointer-events: none; transition: opacity 700ms ease; }
+#aarthi-frame > * { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; display: block; }
+#stage.is-aarthi.aarthi-live #aarthi-frame { opacity: 1; }
+#stage.is-aarthi.aarthi-live #banner, #stage.is-aarthi.aarthi-live #ticker, #stage.is-aarthi.aarthi-live #logos,
+#stage.is-aarthi.aarthi-live #next-box, #stage.is-aarthi.aarthi-live #clock { visibility: hidden; }
+.duo-lyr .panel, .duo-mean .panel { padding-left: calc(22px * var(--k) + 10px); padding-right: calc(22px * var(--k) + 10px); }
+
 /* ---------- Sung words sized to fit: start at the top, as big as they fit (see fitMain in app.js) ---------- */
 .col.top { justify-content: flex-start; }
 .panel.grow { padding: clamp(24px, calc(30px * var(--k) + 6px), 46px) clamp(36px, calc(40px * var(--k) + 12px), 66px); }
@@ -396,3 +424,4 @@ body.arranging #photo.on { pointer-events: auto; }
 .panel.grow .pitch { font-size: clamp(22px, calc(26px * var(--k)), 32px); }
 .panel.grow .s-rule { margin: clamp(12px, calc(16px * var(--k)), 22px) 0; }
 .panel.grow .s-meaning { font-size: clamp(24px, calc(28px * var(--k) * var(--mk, 1)), calc(38px * var(--mk, 1))); max-width: 40em; }
+.duo-lyr .panel.grow { padding-left: calc(22px * var(--k) + 10px); padding-right: calc(22px * var(--k) + 10px); }

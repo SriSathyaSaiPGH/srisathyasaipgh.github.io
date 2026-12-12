@@ -159,6 +159,12 @@
   .scroll-row span { flex: 1; font-size: 14px; color: var(--muted); }
   .scroll-row button { min-width: 64px; font-size: 18px; }
   .mini-inner .sc { min-width: 44px; padding: 6px 8px; }
+  .lay-preview { position: relative; width: 240px; height: 135px; border-radius: 10px; background: var(--soft); border: 1px solid var(--line); overflow: hidden; }
+  .lay-preview div { position: absolute; border-radius: 5px; font-size: 10.5px; display: grid; place-items: center; text-align: center; line-height: 1.1; color: var(--ink); }
+  .lay-preview .w { background: var(--card); border: 1.5px solid var(--accent); font-weight: 600; }
+  .lay-preview .m { background: var(--card); border: 1.5px dashed var(--gold); font-style: italic; }
+  .lay-preview .v { background: repeating-linear-gradient(45deg, rgba(168,127,47,.25) 0 6px, rgba(168,127,47,.1) 6px 12px); color: var(--muted); }
+  .aarthi-card .tools button { flex: 1 1 auto; }
   .savebar { position: sticky; bottom: 70px; z-index: 5; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; display: flex; align-items: center; gap: 8px; box-shadow: 0 10px 30px -18px rgba(0,0,0,.5); }
   .savebar .note { flex: 1; margin: 0; }
 </style>
@@ -245,6 +251,18 @@
         <button data-scroll="1" aria-label="Scroll the words down">▼</button>
       </div>
       <p class="note" id="design-now"></p>
+      <p class="note" id="layout-now" hidden></p>
+    </section>
+
+    <section class="card needs-slides aarthi-card" id="aarthi-card" hidden>
+      <h2 id="aarthi-h">Aarthi video</h2>
+      <p class="note" style="margin-top:0" id="aarthi-state"></p>
+      <div class="tools">
+        <span id="auto-go" style="display:contents"></span>
+        <button data-aarthi="toggle" id="aarthi-toggle">Pause</button>
+        <button data-aarthi="restart">Start again</button>
+        <button data-aarthi="sound" id="aarthi-sound" hidden>Turn the sound on</button>
+      </div>
     </section>
 
     <section class="card">
@@ -421,6 +439,43 @@
           </div>
         </details>
         <details>
+          <summary>Bhajan layout</summary>
+          <div class="stack">
+            <label>Layout
+              <select name="bhajanLayout">
+                <option value="A">Words with the video beside them</option>
+                <option value="B1">Words and meaning side by side, video faded behind</option>
+                <option value="B2">Words and meaning, video between them</option>
+                <option value="B3">Words and meaning together, video on the outer side</option>
+              </select>
+            </label>
+            <label data-lay="B">Which way round
+              <select name="lyricsSide"><option value="left">Words on the left, meaning on the right</option><option value="right">Meaning on the left, words on the right</option></select>
+            </label>
+            <div class="lay-preview" id="lay-preview" aria-hidden="true"></div>
+            <p class="note" id="lay-note" style="margin:0"></p>
+          </div>
+        </details>
+        <details>
+          <summary>Videos in every deck</summary>
+          <div class="stack">
+            <p class="note" style="margin:0">Full-screen video slides added to every deck by themselves. Add times after a link, like 0:10-6:30, to play just part. Leave a link empty to keep the usual slide.</p>
+            <h3 style="margin:6px 0 0;font-size:16px">Aarthi</h3>
+            <label>YouTube link
+              <input type="text" name="aarthiVideo" placeholder="https://www.youtube.com/watch?v=…">
+            </label>
+            <label class="check"><input type="checkbox" name="aarthiOn"> <span>Add it as its own slide right after “Om Jai Jagadeesha Hare” in every deck, and hide that slide’s words</span></label>
+            <label class="check"><input type="checkbox" name="aarthiSound"> <span>Play it with sound</span></label>
+            <h3 style="margin:10px 0 0;font-size:16px">Sai Gayatri</h3>
+            <label>YouTube link
+              <input type="text" name="saiGayatriVideo" placeholder="https://www.youtube.com/watch?v=…">
+            </label>
+            <label class="check"><input type="checkbox" name="saiGayatriOn"> <span>Add it right after the Announcements slide in every deck, in place of the Silence slide that follows it</span></label>
+            <label class="check"><input type="checkbox" name="saiGayatriSound"> <span>Play it with sound</span></label>
+            <p class="note" style="margin:0">It plays full screen when its slide comes up, and pauses if you move on. To show the words as well, press Show next to that slide in the Edit tab. To add other full-screen videos, use Edit → Add after → Full-screen video.</p>
+          </div>
+        </details>
+        <details>
           <summary>Design</summary>
           <div class="stack">
             <label>Main design <select name="template"></select></label>
@@ -444,7 +499,7 @@
             <label>Where the upcoming bhajans box sits
               <select name="nextPos"><option value="words">Under the words</option><option value="other">Other side from the words</option></select>
             </label>
-            <label class="check"><input type="checkbox" name="showMeaning"> Show the meaning under each bhajan</label>
+            <label class="check"><input type="checkbox" name="showMeaning"> Show the meaning of each bhajan</label>
             <label class="check"><input type="checkbox" name="showSinger"> Show the singer and pitch under the title</label>
             <label class="check"><input type="checkbox" name="titleSlide"> Start with a title slide</label>
             <label class="check"><input type="checkbox" name="showClock"> Show the current time</label>
@@ -501,7 +556,7 @@
     <section class="card needs-slides">
       <h2>Slides in this session</h2>
       <p class="note" style="margin-top:0">Hide, add or change slides. Bhajan and prayer slides come from Sai Rhythms: change their order or words there, then press <b>Reload from list</b>. Slides you add here stay put through every reload. Tap a title to show that slide.</p>
-      <div class="actions left"><button id="ed-add-start">Add a slide at the start</button></div>
+      <div class="actions left"><button id="ed-add-video">Add a full-screen video</button><button id="ed-add-start">Add a slide at the start</button></div>
       <ol id="ed-list" style="margin-top:10px"></ol>
       <p class="note" id="ed-note"></p>
     </section>
@@ -558,7 +613,7 @@
       <p class="note">You can also drag items directly on the slides, and scroll over an item to resize it.</p>
     </section>
   </div>
-  <p class="note" style="text-align:center;margin-top:18px">Slides version 2026.12.12-46</p>
+  <p class="note" style="text-align:center;margin-top:18px">Slides version 2026.12.12-49</p>
 </main>
 
 <div class="mini" id="mini" hidden>
@@ -574,14 +629,21 @@
 <dialog id="c-dialog">
   <form method="dialog" id="c-form">
     <h2 id="c-title">Add a slide</h2>
+    <p id="c-where" hidden></p>
     <label>Type
       <select name="type">
         <option value="text">Text</option>
         <option value="image">Picture</option>
         <option value="darshan">Darshan video only</option>
+        <option value="video">Full-screen video</option>
       </select>
     </label>
-    <label data-for="text image">Title
+    <label data-for="video">YouTube link
+      <input name="url" type="text" placeholder="https://www.youtube.com/watch?v=… (add 0:10-6:30 after it to play just part)">
+      <small>Plays full screen when the slide comes up, and pauses if you move on.</small>
+    </label>
+    <label class="check" data-for="video"><input name="sound" type="checkbox"> <span>Play with sound</span></label>
+    <label data-for="text image video">Title
       <input name="title" type="text" maxlength="120" placeholder="e.g. Welcome">
     </label>
     <label data-for="text">Text
@@ -627,7 +689,7 @@
   </form>
 </dialog>
 
-<script src="config.js?v=2026.12.12-46"></script>
+<script src="config.js?v=2026.12.12-49"></script>
 <script>
 (() => {
   'use strict';
@@ -638,7 +700,7 @@
   const chan = 'BroadcastChannel' in window ? new BroadcastChannel('bhajan-slides') : null;
   const getPin = () => { try { return JSON.parse(localStorage.getItem('bs.pin.v1') || '""'); } catch { return ''; } };
 
-  const VERSION = '2026.12.12-46';
+  const VERSION = '2026.12.12-49';
   const presenters = new Map();
   let status = null;
   let tkDirty = false, bannerDirty = false, tsDirty = false, deckDirty = false, sfDirty = false;
@@ -734,7 +796,9 @@
     renderDesigns();
     if (!deckDirty) $('#deck-url').value = status.saiUrl || '';
     $('#deck-name').textContent = status.deck ? [status.deck.name, status.deck.date].filter(Boolean).join(', ') : '';
-    renderList(); renderArrange(); renderEditList();
+    renderList(); renderArrange(); renderEditList(); renderAarthi();
+    $('#layout-now').hidden = status.layout !== 'A-no-meaning';
+    $('#layout-now').textContent = 'This one has no meaning, so it shows the words with the video beside them.';
     const needPin = status.relay && (!status.hasPin || /PIN/.test(status.saveNote || ''));
     $('#share-card').hidden = !needPin;
     $('#share-note').textContent = status.saveNote || 'Changes made here are saved on this laptop. Enter the editing PIN once to share them with every laptop.';
@@ -802,6 +866,52 @@
     });
   }
 
+  /* ---------- Aarthi video ---------- */
+  function renderAarthi() {
+    const a = status.aarthi || {};
+    // shows for the Aarthi, and for any full-screen video slide while it is on screen
+    const autos = a.autos || [];
+    $('#aarthi-card').hidden = !a.here && !autos.length;
+    if ($('#aarthi-card').hidden) return;
+    $('#aarthi-h').textContent = a.here && a.title ? a.title : 'Full-screen videos';
+    const goSig = a.here ? '' : JSON.stringify(autos);
+    if ($('#auto-go').dataset.sig !== goSig) {
+      $('#auto-go').dataset.sig = goSig;
+      $('#auto-go').innerHTML = a.here ? '' : autos.map(v => `<button class="primary" data-go="${v.slide}">Go to ${esc(v.name === 'Aarthi' ? 'the Aarthi' : v.name)}</button>`).join('');
+    }
+    const words = { playing: 'Playing on the slides.', paused: 'Paused.', ended: 'Finished.', loading: 'Starting…', error: 'The video couldn’t be played. Check its YouTube link (Settings → Videos in every deck, or the slide’s Edit box).', idle: 'Ready.' };
+    $('#aarthi-state').textContent = a.here ? (words[a.state] || '') + (a.muted && a.wantSound ? ' The browser started it without sound: press “Turn the sound on”, or click once on the slides.' : a.muted ? ' No sound.' : ' With sound.')
+      : 'It plays by itself when its slide comes up.';
+    $('#aarthi-toggle').hidden = !a.here; $('#aarthi-toggle').textContent = a.state === 'playing' ? 'Pause' : 'Play';
+    document.querySelector('[data-aarthi="restart"]').hidden = !a.here;
+    $('#aarthi-sound').hidden = !a.here; $('#aarthi-sound').textContent = a.muted ? 'Turn the sound on' : 'Turn the sound off';
+  }
+  $('#auto-go').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) send('goto', { i: +b.dataset.go }); });
+  document.querySelectorAll('[data-aarthi]').forEach(b => b.addEventListener('click', () => send('aarthi', { act: b.dataset.aarthi })));
+
+  /* ---------- Settings: picture of the bhajan layout ---------- */
+  // Same measurements as the slides (in stage pixels, 1920 × 1080), drawn at one eighth size.
+  function layoutBoxes(L, wordsLeft, vRight) {
+    const M = 38, G = 28;
+    if (L === 'B1') { const lw = 1080, mw = 1920 - 2 * M - G - lw; return wordsLeft ? { w: [M, lw], m: [M + lw + G, mw], v: [0, 1920] } : { m: [M, mw], w: [M + mw + G, lw], v: [0, 1920] }; }
+    if (L === 'B2') { const hw = 440, lw = 940, mw = 1920 - 2 * M - hw - lw; return wordsLeft ? { w: [M, lw], v: [M + lw, hw], m: [M + lw + hw, mw] } : { m: [M, mw], v: [M + mw, hw], w: [M + mw + hw, lw] }; }
+    if (L === 'B3') { const hw = 540, lw = 900, mw = 1920 - hw - M - G - lw, x0 = vRight ? M : hw; const g = { v: vRight ? [1920 - hw, hw] : [0, hw] };
+      if (wordsLeft) { g.w = [x0, lw]; g.m = [x0 + lw + G, mw]; } else { g.m = [x0, mw]; g.w = [x0 + mw + G, lw]; } return g; }
+    const vw = Math.round(Math.max(25, Math.min(70, +sf.videoWidth.value || 45)) * 19.2);
+    return vRight ? { w: [38, 1872 - vw * 0.88], v: [1920 - vw, vw] } : { v: [0, vw], w: [vw * 0.88 + 10, 1872 - vw * 0.88] };
+  }
+  function drawLayout() {
+    const L = sf.bhajanLayout.value || 'A';
+    const b = layoutBoxes(L, sf.lyricsSide.value !== 'right', sf.videoSide.value === 'right');
+    const box = (cls, r, text, full) => r ? `<div class="${cls}" style="left:${r[0] / 8}px;width:${r[1] / 8}px;top:${full ? 0 : 10}px;bottom:${full ? 0 : 18}px">${text}</div>` : '';
+    $('#lay-preview').innerHTML = box('v', b.v, L === 'B1' ? '' : 'video or<br>photo', true) + box('w', b.w, 'Words') + box('m', b.m, 'Meaning');
+    sf.querySelector('[data-lay="B"]').hidden = L === 'A';
+    $('#lay-note').textContent = L === 'A' ? 'The video side is set under Darshan video.'
+      : (L === 'B1' ? 'Swami’s photo isn’t shown with this layout. ' : 'When the video is off, the space stays free for Swami’s photo. ')
+        + (L === 'B3' ? 'The video side is set under Darshan video. ' : '') + 'Bhajans without a meaning use the first layout.';
+  }
+  $('#sf').addEventListener('input', drawLayout); $('#sf').addEventListener('change', drawLayout);
+
   /* ---------- Edit: slide list, add / edit slides, backup ---------- */
   let edSig = '';
   function renderEditList() {
@@ -817,7 +927,7 @@
       li.dataset.key = en.key;
       li.innerHTML = `<div class="ed-main" data-r="goto" title="Show this slide"><div class="t">${esc(en.title)}</div><div class="s">${esc(en.sub)}</div></div>`
         + `<div class="ed-tools"><button data-r="hide">${en.hidden ? 'Show' : 'Hide'}</button><button data-r="add" aria-label="Add a slide after ${esc(en.title)}">Add after</button><button data-r="edit">Edit</button>`
-        + (en.custom ? `<button data-r="delete" class="danger">Delete</button>` : '') + `</div>`;
+        + (en.custom ? `<button data-r="up" aria-label="Move ${esc(en.title)} up">▲</button><button data-r="down" aria-label="Move ${esc(en.title)} down">▼</button><button data-r="delete" class="danger">Delete</button>` : '') + `</div>`;
       ol.appendChild(li);
     });
     if (!list.length) ol.innerHTML = '<li class="note">No slides yet.</li>';
@@ -830,6 +940,8 @@
     if (act === 'hide') send('edHide', { key });
     if (act === 'add') openCustom(null, key);
     if (act === 'delete' && confirm(`Delete “${en.title}”?`)) send('edDelete', { key });
+    if (act === 'up' || act === 'down') send('edMove', { key, dir: act === 'up' ? -1 : 1 });
+    if (act === 'edit' && en.aarthi) { $('#ed-note').textContent = `The ${en.title}’s link is in Settings → Videos in every deck. Hide or Show it here.`; return; }
     if (act === 'edit') {
       $('#ed-note').textContent = '';
       try { const r = await ask('edGet', { key }); if (!r.data) throw new Error('That slide is no longer in the list.'); r.data.kind === 'custom' ? openCustom(r.data) : openItem(r.data); }
@@ -837,17 +949,25 @@
     }
   });
   $('#ed-add-start').addEventListener('click', () => openCustom(null, '__start__'));
+  // A new full-screen video goes right after the slide showing now, or at the end if no deck slide is showing.
+  // The slides stay where they are; tap the new video in the list (or press Next) to show it.
+  $('#ed-add-video').addEventListener('click', () => {
+    const now = ((status && status.edList) || []).find(e => e.cur);
+    openCustom(null, now ? now.key : '__end__', 'video', now ? `It goes right after “${now.title}”, the slide showing now.` : 'No deck slide is showing, so it goes at the end.');
+    cCtx.stay = true;
+  });
   const dateText = () => (status && status.deckDate) || 'this session';
 
   let cCtx = null;
   const cf = $('#c-form');
   function syncCustomForm() { const t = cf.type.value; cf.querySelectorAll('[data-for]').forEach(l => { l.hidden = !l.dataset.for.split(' ').includes(t); }); }
   cf.type.addEventListener('change', syncCustomForm);
-  function openCustom(existing, after) {
+  function openCustom(existing, after, preset, where) {
     cCtx = { key: existing ? existing.key : null, after: existing ? null : after };
-    const d = existing ? existing.data : { type: 'text', title: '', body: '', meaning: '', image: '', video: true, onlyDate: false };
+    const d = existing ? existing.data : { type: preset || 'text', title: '', body: '', meaning: '', image: '', url: '', sound: false, video: true, onlyDate: false };
     $('#c-title').textContent = existing ? 'Edit slide' : 'Add a slide';
-    cf.type.value = d.type; cf.title.value = d.title; cf.body.value = d.body; cf.meaning.value = d.meaning; cf.image.value = d.image;
+    cf.type.value = d.type; cf.title.value = d.title; cf.body.value = d.body; cf.meaning.value = d.meaning; cf.image.value = d.image; cf.url.value = d.url || ''; cf.sound.checked = !!d.sound;
+    $('#c-where').hidden = !where; $('#c-where').textContent = where || '';
     cf.video.checked = d.video; cf.onlyDate.checked = d.onlyDate;
     cf.querySelector('.ed-date').textContent = dateText();
     syncCustomForm();
@@ -856,8 +976,8 @@
   $('#c-dialog').addEventListener('close', () => {
     const ctx = cCtx; cCtx = null;
     if ($('#c-dialog').returnValue !== 'save' || !ctx) return;
-    const data = { type: cf.type.value, title: cf.title.value, body: cf.body.value, meaning: cf.meaning.value, image: cf.image.value, video: cf.video.checked, onlyDate: cf.onlyDate.checked };
-    send('edSaveCustom', { key: ctx.key, after: ctx.after, data });
+    const data = { type: cf.type.value, title: cf.title.value, body: cf.body.value, meaning: cf.meaning.value, image: cf.image.value, url: cf.url.value, sound: cf.sound.checked, video: cf.video.checked, onlyDate: cf.onlyDate.checked };
+    send('edSaveCustom', { key: ctx.key, after: ctx.after, data, stay: !!ctx.stay });
   });
 
   let iCtx = null;
@@ -963,7 +1083,7 @@
       if (!el.name || !(el.name in s)) continue;
       if (el.type === 'checkbox') el.checked = !!s[el.name]; else el.value = s[el.name];
     }
-    showRanges();
+    showRanges(); drawLayout();
   }
   function showRanges() { sf.querySelectorAll('[data-v]').forEach(sp => { sp.textContent = sf[sp.dataset.v].value + '%'; }); }
   function formSettings() { const v = {}; for (const el of sf.elements) if (el.name) v[el.name] = el.type === 'checkbox' ? el.checked : el.value; return v; }
