@@ -26,6 +26,8 @@
     logoSize: 'medium',
     logoBacking: 'design',   // soft glass behind the logos: 'design' (as the design suggests), 'on', 'off'
     showClock: true,
+    bannerOn: true,     // the title at the top of every slide (On screen tab): shown or not
+    bannerAll: '',      // its text for every deck; a deck's own text (state.banner) takes its place
     nextMode: 'two',    // Next box: 'two' (Next + After that), 'one' (Next only), 'off'
     nextPos: 'words',   // Next box: 'words' (bottom corner under the bhajan words) or 'other' (the other bottom corner)
     layouts: {},        // per design: positions/sizes people dragged in "Arrange" mode
@@ -680,15 +682,18 @@
     const side = x1 - x0 > 1400 ? 'middle' : (x0 + x1) / 2 < 960 ? 'left' : 'right';
     // the clock sits on the side away from the words (Swami's side); slides with words across the middle keep it where it was
     if (side !== 'middle') stage.classList.toggle('clock-right', side === 'left');
+    stage.classList.toggle('foot-small', !!slideEl.querySelector('.duo-side') && side !== 'middle');   // layout 3
     // layout 1: always on Swami's side; layout 2: always on the meaning's side; so the words run down to the bottom
     const other = state.settings.nextPos === 'other' || col.classList.contains('l1') || (col.classList.contains('duo-lyr') && !slideEl.querySelector('.duo-side'));
     const clock = $('#clock'), clockOn = clock && !clock.hidden && getComputedStyle(clock).display !== 'none';
     if (slideEl.querySelector('.duo-side') && side !== 'middle') {
       // layout 3: along the bottom, next to the clock, under the words and the meaning (which both end above it)
-      const cw = clockOn ? clock.offsetWidth + 16 : 0, edge = 40 + cw;
-      s.minWidth = '0'; s.maxWidth = (1920 - edge - 40 - 120) + 'px';
-      if (side === 'left') s.right = edge + 'px';                             // clock bottom right, Next to its left
-      else { s.right = 'auto'; s.left = (parseFloat(getComputedStyle(stage).getPropertyValue('--clock-left')) || 40) + cw + 'px'; }
+      // (smaller here, and only as wide as the meaning's side, so it never sits under the words)
+      const cw = clockOn ? clock.offsetWidth + 14 : 0, mc = slideEl.querySelector('.duo-side');
+      const m0 = mc ? mc.offsetLeft : 1130, m1 = mc ? m0 + mc.offsetWidth : 1882;
+      s.minWidth = '0';
+      if (side === 'left') { const r = 1920 - 40 - cw; s.right = (40 + cw) + 'px'; s.maxWidth = Math.max(300, r - m0) + 'px'; }   // clock bottom right, Next to its left
+      else { const l = (parseFloat(getComputedStyle(stage).getPropertyValue('--clock-left')) || 40) + cw; s.right = 'auto'; s.left = l + 'px'; s.maxWidth = Math.max(300, m1 - l) + 'px'; }
       return;
     }
     if (other && side === 'right') {          // words on the right: bottom left, above the clock
@@ -739,8 +744,11 @@
     const s = state.settings, L = ['L1', 'L2', 'L3'].includes(s.bhajanLayout) ? s.bhajanLayout : 'L1';
     const m = s.showMeaning ? meaningText(p) : '';
     const mir = ([x, w]) => s.layoutFlip ? [1920 - x - w, w] : [x, w];
+    // with the darshan video off and no photo of Swami, layouts 2 and 3 show just the words and the meaning
+    const swami = videoWanted(p) || photoVisible(p);
+    if (L === 'L2' && m && !swami) return { L, m, noSwami: true, lyr: mir([38, 1140]), mean: mir([1218, 664]) };
     if (L === 'L2' && m) return { L, m, lyr: mir([38, 860]), hole: mir([898, 520]), mean: mir([1418, 464]) };
-    if (L === 'L3') return { L, m, lyr: mir([38, 1062]), side: mir([1130, 752]) };
+    if (L === 'L3') return { L, m, noSwami: !swami, lyr: mir([38, 1062]), side: mir([1130, 752]) };
     return { L: 'L1', m, wanted: L };
   }
   function duoHtml(p, d) {
@@ -760,14 +768,13 @@
     let area = null, fade = false;
     if (lay && lay.L === 'L3') {
       const side = slideEl.querySelector('.duo-side');
-      const t0 = side.offsetTop, H = side.offsetHeight, wh = lay.m ? Math.min(440, Math.round(H * 0.55)) : H;
+      const t0 = side.offsetTop, H = side.offsetHeight, wh = lay.noSwami ? 0 : lay.m ? Math.min(440, Math.round(H * 0.55)) : H;
       stage.style.setProperty('--wx', lay.side[0] + 'px'); stage.style.setProperty('--wy', t0 + 'px');
       stage.style.setProperty('--ww', lay.side[1] + 'px'); stage.style.setProperty('--wh', wh + 'px');
-      const mc = slideEl.querySelector('.duo-mean'); if (mc) mc.style.top = (t0 + wh + 24) + 'px';
-      area = { x: lay.side[0], y: t0, w: lay.side[1], h: wh, framed: true };
-      fade = s.windowFade !== false;
+      const mc = slideEl.querySelector('.duo-mean'); if (mc) mc.style.top = (t0 + (wh ? wh + 24 : 0)) + 'px';
+      if (!lay.noSwami) { area = { x: lay.side[0], y: t0, w: lay.side[1], h: wh, framed: true }; fade = s.windowFade !== false; }
     } else if (lay && lay.L === 'L2') {
-      area = { x: lay.hole[0], y: 0, w: lay.hole[1], h: 1080, edge: 'both' };
+      if (lay.hole) area = { x: lay.hole[0], y: 0, w: lay.hole[1], h: 1080, edge: 'both' };
       const mc = slideEl.querySelector('.duo-mean'); if (mc) mc.classList.add('mid');
     } else if (lay) {
       const vw = parseFloat(getComputedStyle(stage).getPropertyValue('--vw')) || 864;
@@ -1292,6 +1299,23 @@
   }
 
   /* ---------------- banner text and clock ---------------- */
+  // The title at the top sits centred on the slide, clear of the two top logos. If the text is too long for that
+  // space it gets smaller (and its box shorter), down to about half size; only then is it cut short with "…".
+  function fitBanner() {
+    const b = $('#banner'); if (!b || b.hidden) return;
+    const logos = [...document.querySelectorAll('#logos img.logo:not([hidden])')].filter(el => el.classList.contains('top-left') || el.classList.contains('top-right'));
+    let x0 = 40, x1 = 1880;
+    logos.forEach(el => {
+      const l = el.offsetLeft, r = l + el.offsetWidth;
+      if (el.classList.contains('top-left')) x0 = Math.max(x0, r + 24); else x1 = Math.min(x1, l - 24);
+    });
+    let half = Math.min(960 - x0, x1 - 960);   // centred on the slide, clear of both logos
+    if (half < 150) half = 920;
+    b.style.left = '960px'; b.style.maxWidth = (2 * half) + 'px';
+    let f = 46; b.style.fontSize = f + 'px'; b.style.height = '';
+    while (b.scrollWidth > b.clientWidth + 1 && f > 24) { f -= 2; b.style.fontSize = f + 'px'; }
+    if (f < 46) b.style.height = `min(var(--logo-h), ${Math.round(f * 2.2)}px)`;
+  }
   let clockTimer = null;
   const TICKER_SPEED = { slow: 70, medium: 105, fast: 150 };   // stage pixels per second
   let tickerSig = '';
@@ -1319,9 +1343,11 @@
   function renderOverlays() {
     queueMicrotask(applyLayout);
     renderTicker();
-    const b = $('#banner'), text = (state.banner || '').trim();
+    const b = $('#banner'), s = state.settings;
+    const text = s.bannerOn === false ? '' : ((state.banner || '').trim() || String(s.bannerAll || '').trim());
     b.textContent = text; b.hidden = !text;
     stage.classList.toggle('has-banner', !!text);
+    fitBanner();
     const c = $('#clock');
     clearInterval(clockTimer);
     if (state.settings.showClock) {
@@ -1340,6 +1366,7 @@
       stage.classList.toggle('logo-top', !!wrap.querySelector('img.top-left:not([hidden]), img.top-right:not([hidden])'));
       const bl = wrap.querySelector('img.bottom-left:not([hidden])');   // keep the clock clear of a bottom-left logo
       stage.style.setProperty('--clock-left', bl && bl.complete && bl.naturalWidth ? (40 + bl.offsetWidth + 24) + 'px' : '40px');
+      fitBanner();
     };
     [[s.logo1, s.logo1Pos, 'logo1'], [s.logo2, s.logo2Pos, 'logo2']].forEach(([src, pos, key]) => {
       if (!src || !pos || pos === 'off') return;
@@ -1528,12 +1555,14 @@
   // Each design keeps its own offsets (and logo sizes), because what's underneath differs per design.
   const ARRANGE_LABEL = { photo: 'Swami’s photo', logo1: 'first logo', logo2: 'second logo', banner: 'top text', next: 'Next box', clock: 'clock',
     title: 'title slide text', lyrics: 'bhajan text', info: 'information text', card: 'short slide text',
-    duoLyrics: 'bhajan text (layouts 2 and 3)', duoMeaning: 'meaning' };
+    duoLyrics: 'bhajan text (layouts 2 and 3)', duoMeaning: 'meaning',
+    lyricsL2: 'bhajan text (layout 2)', meaningL2: 'meaning (layout 2)', lyricsL3: 'bhajan text (layout 3)', meaningL3: 'meaning (layout 3)' };
+  const duoKey = (what) => what + ((bhajanLayout(curPage()) || {}).L === 'L3' ? 'L3' : 'L2');   // lyricsL2, meaningL3, …
   let arranging = false, selKey = null, stageScale = 1;
   function textKey(p) {
     if (!p) return null;
     if (p.kind === 'title') return state.cover && coverSrc(state.cover) ? null : 'title';
-    if (p.kind === 'lyrics') return slideEl.querySelector('.duo-lyr') ? 'duoLyrics' : 'lyrics';
+    if (p.kind === 'lyrics') return slideEl.querySelector('.duo-lyr') ? duoKey('lyrics') : 'lyrics';
     if (p.kind === 'html' || p.kind === 'prose') return 'info';
     if (p.kind === 'card' || p.kind === 'image') return 'card';
     return null;
@@ -1551,12 +1580,13 @@
     if ($('#photo').classList.contains('on')) out.push(['photo', $('#photo')]);
     const tk = textKey(curPage()); const col = slideEl.querySelector('.duo-lyr') || slideEl.querySelector('.col');
     if (tk && col) out.push([tk, col]);
-    const mc = slideEl.querySelector('.duo-mean'); if (mc) out.push(['duoMeaning', mc]);
+    const mc = slideEl.querySelector('.duo-mean'); if (mc) out.push([duoKey('meaning'), mc]);
     return out;
   }
   // A design can suggest where things go ("layout" in its design file); what people arrange themselves wins.
   function placeOf(key) {
-    const own = layoutFor()[key];
+    const L0 = layoutFor();
+    const own = L0[key] || (/^(lyrics|meaning)L[23]$/.test(key) && L0[key.startsWith('lyrics') ? 'duoLyrics' : 'duoMeaning']);   // older saves
     if (own) return own;
     const d = template && template.layout && template.layout[key];
     return d ? { dx: d.dx || 0, dy: d.dy || 0, s: d.s || 1 } : { dx: 0, dy: 0, s: 1 };
@@ -1602,6 +1632,12 @@
     const o = placeOf(selKey);
     drag = { key: selKey, x: e.clientX, y: e.clientY, dx: o.dx || 0, dy: o.dy || 0 };
     stage.setPointerCapture(e.pointerId);
+  });
+  // The Arrange bar keeps out of the way: it moves to the bottom of the screen while the pointer is near the top
+  // (the title and logos), and back to the top otherwise.
+  document.addEventListener('pointermove', e => {
+    if (!arranging || drag || e.target.closest('#arrange-bar')) return;
+    $('#arrange-bar').classList.toggle('at-bottom', e.clientY < window.innerHeight * 0.3);
   });
   stage.addEventListener('pointermove', e => {
     if (!drag) return;
@@ -1839,7 +1875,11 @@
       case 'larger': setZoom(zoom + 0.1); break;
       case 'smaller': setZoom(zoom - 0.1); break;
       case 'ticker': state.ticker = cleanTicker(m.ticker); renderOverlays(); fitText(); saveState(true); break;
-      case 'banner': state.banner = String(m.banner || '').trim(); renderOverlays(); render(); saveState(true); break;
+      case 'banner':
+        state.banner = String(m.banner || '').trim();
+        if ('bannerAll' in m) state.settings.bannerAll = String(m.bannerAll || '').trim();
+        if ('bannerOn' in m) state.settings.bannerOn = m.bannerOn !== false;
+        renderOverlays(); render(); saveState(true); break;
       case 'deckUrl': {
         const url = String(m.url || '').trim();
         if (!url || deckKey(url) === deckKey(state.settings.saiUrl)) { await reload(); break; }

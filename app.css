@@ -482,3 +482,18 @@ body.arranging #photo.on { pointer-events: auto; }
 /* bhajans: a little less padding, and "▾ more" sits over the faded last line, so one more line of words fits */
 .panel.grow { padding-top: calc(22px * var(--k) + 4px); padding-bottom: calc(20px * var(--k) + 4px); }
 .panel.grow .s-more { position: relative; margin-top: -26px; margin-bottom: 2px; padding: 3px 12px; border-radius: 99px; background: var(--box, var(--panel)); }
+
+/* layout 3: a smaller Next box and clock, so the words can run further down */
+#stage.foot-small #next-box { padding: 9px 22px 11px 18px; border-left-width: 5px; border-radius: 16px; }
+#stage.foot-small #next-box .nb-row { gap: 12px; }
+#stage.foot-small #next-box .nb-label { font-size: 20px; min-width: 0; }
+#stage.foot-small #next-box .nb-title { font-size: 32px; }
+#stage.foot-small #next-box .nb-meta { font-size: 23px; gap: 10px; }
+#stage.foot-small #next-box .pitch { font-size: 20px; padding: 0 10px; }
+#stage.foot-small #next-box .nb-after { margin-top: 5px; padding-top: 5px; }
+#stage.foot-small #next-box .nb-after .nb-label { font-size: 17px; }
+#stage.foot-small #next-box .nb-after .nb-title { font-size: 25px; }
+#stage.foot-small #next-box .nb-after .nb-meta { font-size: 20px; }
+#stage.foot-small #clock { font-size: 26px; padding: 7px 16px; border-radius: 14px; }
+
+#arrange-bar.at-bottom { top: auto; bottom: 14px; }

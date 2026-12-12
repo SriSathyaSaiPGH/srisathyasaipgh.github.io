@@ -382,10 +382,15 @@
     </section>
 
     <section class="card">
-      <h2>Text at the top of every slide</h2>
-      <label>For this deck only
+      <h2>Title at the top of every slide</h2>
+      <label class="check"><input type="checkbox" id="banner-on"> <span>Show the title</span></label>
+      <label>For every deck
+        <input type="text" id="banner-all" maxlength="80" placeholder="e.g. Sri Sathya Sai Center of Pittsburgh">
+      </label>
+      <label>For this deck only (used instead, when filled in)
         <input type="text" id="banner" maxlength="80" placeholder="e.g. Global Akhanda Bhajans 2026">
       </label>
+      <p class="note" style="margin:0">It sits centred at the top, between the logos, and gets smaller if the text is long. Move or resize it in the Arrange tab.</p>
       <div class="actions">
         <button id="banner-apply" class="primary">Update the slides</button>
       </div>
@@ -622,7 +627,7 @@
       <p class="note">You can also drag items directly on the slides, and scroll over an item to resize it.</p>
     </section>
   </div>
-  <p class="note" style="text-align:center;margin-top:18px">Slides version 2026.12.12-56</p>
+  <p class="note" style="text-align:center;margin-top:18px">Slides version 2026.12.12-57</p>
 </main>
 
 <div class="mini" id="mini" hidden>
@@ -698,7 +703,7 @@
   </form>
 </dialog>
 
-<script src="config.js?v=2026.12.12-56"></script>
+<script src="config.js?v=2026.12.12-57"></script>
 <script>
 (() => {
   'use strict';
@@ -709,7 +714,7 @@
   const chan = 'BroadcastChannel' in window ? new BroadcastChannel('bhajan-slides') : null;
   const getPin = () => { try { return JSON.parse(localStorage.getItem('bs.pin.v1') || '""'); } catch { return ''; } };
 
-  const VERSION = '2026.12.12-56';
+  const VERSION = '2026.12.12-57';
   const presenters = new Map();
   let status = null;
   let tkDirty = false, bannerDirty = false, tsDirty = false, deckDirty = false, sfDirty = false;
@@ -797,7 +802,7 @@
     });
     showNextMode((status.settings || {}).nextMode || 'two');
     showNextPos((status.settings || {}).nextPos || 'words');
-    showTicker(status.ticker, status.banner);
+    showTicker(status.ticker, status.banner, status.settings);
     showTitleSlide(status.titleSlide);
     showPhoto(status.photo);
     renderLive();
@@ -1038,10 +1043,13 @@
   });
 
   /* ---------- On screen: announcements, top text, title slide ---------- */
-  function showTicker(t, banner) {
+  function showTicker(t, banner, st) {
     t = t || { text: '', on: false, speed: 'slow' };
     if (!tkDirty) { $('#tk-text').value = t.text || ''; $('#tk-on').checked = !!t.on; $('#tk-speed').value = t.speed || 'slow'; }
-    if (!bannerDirty) $('#banner').value = banner || '';
+    if (!bannerDirty) {
+      $('#banner').value = banner || '';
+      if (st) { $('#banner-all').value = st.bannerAll || ''; $('#banner-on').checked = st.bannerOn !== false; }
+    }
     const lines = (t.text || '').split('\n').filter(s => s.trim()).length;
     $('#tk-live').innerHTML = t.on && lines ? `On the slides now: <b>${lines} announcement${lines === 1 ? '' : 's'}</b>, ${esc(t.speed)}` : 'The strip is not showing.';
   }
@@ -1049,11 +1057,15 @@
   $('#tk-text').addEventListener('input', () => { tkDirty = true; if (!tkOnTouched && $('#tk-text').value.trim()) $('#tk-on').checked = true; });
   $('#tk-on').addEventListener('change', () => { tkDirty = true; tkOnTouched = true; });
   $('#tk-speed').addEventListener('change', () => { tkDirty = true; });
-  $('#banner').addEventListener('input', () => { bannerDirty = true; });
+  ['#banner', '#banner-all', '#banner-on'].forEach(id => $(id).addEventListener('input', () => { bannerDirty = true; }));
   const tickerForm = on => ({ text: $('#tk-text').value.trim(), on: on ?? $('#tk-on').checked, speed: $('#tk-speed').value });
   $('#tk-apply').addEventListener('click', () => { const t = tickerForm(); tkDirty = false; tkOnTouched = false; status ? send('ticker', { ticker: t }) : saveRemote({ ticker: t }); });
   $('#tk-hide').addEventListener('click', () => { $('#tk-on').checked = false; tkDirty = false; const t = tickerForm(false); status ? send('ticker', { ticker: t }) : saveRemote({ ticker: t }); });
-  $('#banner-apply').addEventListener('click', () => { bannerDirty = false; const b = $('#banner').value.trim(); status ? send('banner', { banner: b }) : saveRemote({ banner: b }); });
+  $('#banner-apply').addEventListener('click', () => {
+    bannerDirty = false;
+    const b = $('#banner').value.trim(), all = $('#banner-all').value.trim(), on = $('#banner-on').checked;
+    status ? send('banner', { banner: b, bannerAll: all, bannerOn: on }) : saveRemote({ banner: b, settings: { bannerAll: all, bannerOn: on } });
+  });
 
   function showTitleSlide(t) {
     t = t || {};
@@ -1436,7 +1448,7 @@
       const st = s.settings || {};
       const d = (s.decks || {})[deckKey(st.saiUrl || CFG.defaultSaiRhythmsUrl)] || {};
       if (!deckDirty) $('#deck-url').value = st.saiUrl || CFG.defaultSaiRhythmsUrl || '';
-      showTicker(d.ticker, d.banner);
+      showTicker(d.ticker, d.banner, st);
       const e = (d.edits || {}).__title__ || {};
       showTitleSlide({ title: e.title || '', sub: e.sub || '', cover: d.cover || '' });
       showNextMode(st.nextMode || 'two');
