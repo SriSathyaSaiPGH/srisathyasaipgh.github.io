@@ -1319,13 +1319,27 @@
     if (e.target.closest('.scroller')) return;   // clicking inside the words shouldn't jump away (use ↑/↓ to scroll them)
     if (e.clientX < window.innerWidth * 0.25) prevSlide(); else nextSlide();
   });
+  // ↑/↓ scroll the bhajan words only while the mouse pointer is over the words box; anywhere else they are
+  // left to the page. (The control page's scroll buttons always work.)
+  let pointerAt = null;
+  const trackPointer = e => { pointerAt = [e.clientX, e.clientY]; };
+  document.addEventListener('pointermove', trackPointer, { passive: true });
+  document.addEventListener('pointerdown', trackPointer, { passive: true });
+  document.documentElement.addEventListener('mouseleave', () => { pointerAt = null; });
+  window.addEventListener('blur', () => { pointerAt = null; });
+  function pointerOnWords() {
+    if (!pointerAt) return false;
+    const el = document.elementFromPoint(pointerAt[0], pointerAt[1]);
+    return !!(el && el.closest('#slide .panel, #slide .scroller'));
+  }
   document.addEventListener('keydown', e => {
     if (e.target.matches('input, textarea, select')) return;
     if (arranging) { if (arrangeKey(e)) e.preventDefault(); return; }
     const k = e.key;
     if (k === 'l' || k === 'L') { setArrange(true); return; }
-    if (k === 'ArrowDown') { e.preventDefault(); scrollWords(1); }        // ↑/↓ only scroll the words of a long bhajan
-    else if (k === 'ArrowUp') { e.preventDefault(); scrollWords(-1); }
+    if (k === 'ArrowDown' || k === 'ArrowUp') {   // ↑/↓ only scroll the words, and only with the mouse over them
+      if (pointerOnWords()) { e.preventDefault(); scrollWords(k === 'ArrowDown' ? 1 : -1); }
+    }
     else if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(k)) { e.preventDefault(); nextSlide(); }   // ←/→ only change slides
     else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(k)) { e.preventDefault(); prevSlide(); }
     else if (k === 'Home') go(0);

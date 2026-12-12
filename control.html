@@ -538,7 +538,7 @@
       <p class="note">You can also drag items directly on the slides, and scroll over an item to resize it.</p>
     </section>
   </div>
-  <p class="note" style="text-align:center;margin-top:18px">Slides version 2026.12.12-42</p>
+  <p class="note" style="text-align:center;margin-top:18px">Slides version 2026.12.12-45</p>
 </main>
 
 <div class="mini" id="mini" hidden>
@@ -607,7 +607,7 @@
   </form>
 </dialog>
 
-<script src="config.js?v=2026.12.12-42"></script>
+<script src="config.js?v=2026.12.12-45"></script>
 <script>
 (() => {
   'use strict';
@@ -618,7 +618,7 @@
   const chan = 'BroadcastChannel' in window ? new BroadcastChannel('bhajan-slides') : null;
   const getPin = () => { try { return JSON.parse(localStorage.getItem('bs.pin.v1') || '""'); } catch { return ''; } };
 
-  const VERSION = '2026.12.12-42';
+  const VERSION = '2026.12.12-45';
   const presenters = new Map();
   let status = null;
   let tkDirty = false, bannerDirty = false, tsDirty = false, deckDirty = false, sfDirty = false;
