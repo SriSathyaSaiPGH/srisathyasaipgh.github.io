@@ -458,8 +458,12 @@
   async function loadTemplates() {
     try { templates = await (await fetch('templates/index.json', { cache: 'no-store' })).json(); }
     catch { templates = [{ id: 'akhanda', name: 'Akhanda' }]; }
-    try { await discoverTemplates(); } catch { /* the list file alone still works */ }
+    // designs uploaded without updating index.json: what this laptop found last time is used straight away,
+    // and GitHub is asked again in the background (the slides don't wait for it)
+    try { const c = JSON.parse(localStorage.getItem('bs.designs.v1') || 'null'); if (c && c.list) addDesigns(c.list); } catch { }
+    discoverTemplates().then(() => broadcastStatus()).catch(() => { /* the list file alone still works */ });
   }
+  function addDesigns(list) { const have = new Set(templates.map(t => t.id)); for (const t of list) if (!have.has(t.id)) templates.push(t); }
   // Design folders uploaded into /templates show up by themselves, even if index.json wasn't updated.
   // On a GitHub Pages site the folder can be listed through GitHub's public API (cached for an hour).
   async function discoverTemplates() {
@@ -469,7 +473,7 @@
     const repo = first && !first.includes('.') ? first : `${host[1]}.github.io`;
     const cacheKey = 'bs.designs.v1';
     let found = null;
-    try { const c = JSON.parse(sessionStorage.getItem(cacheKey) || 'null'); if (c && Date.now() - c.at < 3600e3) found = c.list; } catch { }
+    try { const c = JSON.parse(localStorage.getItem(cacheKey) || 'null'); if (c && Date.now() - c.at < 3600e3) found = c.list; } catch { }
     if (!found) {
       const res = await fetch(`https://api.github.com/repos/${host[1]}/${repo}/contents/templates`);
       if (!res.ok) return;
@@ -484,10 +488,9 @@
         const t = await fetchDesign(id);
         if (t) found.push({ id, name: t.name || id });
       }
-      try { sessionStorage.setItem(cacheKey, JSON.stringify({ at: Date.now(), list: found })); } catch { }
+      try { localStorage.setItem(cacheKey, JSON.stringify({ at: Date.now(), list: found })); } catch { }
     }
-    const have = new Set(templates.map(t => t.id));
-    for (const t of found) if (!have.has(t.id)) templates.push(t);
+    addDesigns(found);
   }
   // Reads a design in either layout; remembers where its pictures are.
   async function fetchDesign(id) {
@@ -1711,8 +1714,7 @@
   }
 
   /* ---------------- reload ---------------- */
-  async function applySharedChanges() {
-    const before = state.settings.template;
+  async function applySharedChanges(before = template && template.id) {
     player.configure(state.settings.videos); aarthi.configure(); renderLogos(); renderOverlays();
     if (state.settings.template !== before || !designCache[state.settings.template]) { lastBg = ''; await applyTemplate(state.settings.template); }
     await loadMappedDesigns();
@@ -1804,6 +1806,11 @@
   /* ---------------- control page link ---------------- */
   // The control page (the site's main address, index.html) talks to this window through a BroadcastChannel (same browser, instant).
   const myId = Math.random().toString(36).slice(2, 9);
+  // closing (or reloading) this window tells the control page at once, instead of it noticing a few seconds later
+  let leaving = false;
+  window.addEventListener('pagehide', () => { leaving = true; try { chan && chan.postMessage({ type: 'bye', id: myId }); } catch { } });
+  window.addEventListener('pageshow', e => { if (e.persisted) { leaving = false; broadcastStatus(); } });
+  document.addEventListener('visibilitychange', () => broadcastStatus());
   const chan = 'BroadcastChannel' in window ? new BroadcastChannel('bhajan-slides') : null;
   function slideListForControl() {
     const out = []; let last = null;
@@ -1815,11 +1822,11 @@
     return out;
   }
   function broadcastStatus() {
-    if (!chan) return;
+    if (!chan || leaving) return;
     const p = curPage();
     const title = p ? (p.en.item ? p.en.item.title : (p.en.custom.title || 'Added slide')) : '';
     chan.postMessage({
-      type: 'status', id: myId, fullscreen: !!document.fullscreenElement, visible: document.visibilityState === 'visible', at: Date.now(),
+      type: 'status', id: myId, fullscreen: !!document.fullscreenElement, visible: document.visibilityState === 'visible', at: Date.now(), boot,
       cur, total: pages.length, title, next: p && p.next ? { title: p.next.title, singer: p.next.isSong ? p.next.singer : '', pitch: p.next.isSong ? p.next.pitch : '' } : null,
       next2: p && p.next2 ? { title: p.next2.title, singer: p.next2.isSong ? p.next2.singer : '', pitch: p.next2.isSong ? p.next2.pitch : '' } : null,
       scroll: !!scroller(), blackout, video: videoForced, zoom,
@@ -1934,12 +1941,16 @@
       const incoming = JSON.stringify(data.state);
       if (incoming === lastShared) return;
       lastShared = incoming;
-      const urlBefore = state.settings.saiUrl;
-      mergeState(data.state); lsSet(LS.state, state);
-      await applySharedChanges();
-      if (deckKey(urlBefore) !== deckKey(state.settings.saiUrl)) await loadDeck(true);
-      afterEditNoSave();
+      await useShared(data.state, true);
     } catch { /* try again next time */ }
+  }
+  // Settings saved on another laptop (or since this one last opened): apply them to the slides showing now.
+  async function useShared(shared, announce) {
+    const urlBefore = state.settings.saiUrl, tplBefore = template && template.id;
+    mergeState(shared); lsSet(LS.state, state);
+    await applySharedChanges(tplBefore);
+    if (deckKey(urlBefore) !== deckKey(state.settings.saiUrl)) await loadDeck(announce);
+    afterEditNoSave();
   }
   let lastLocalSave = 0;
   if (RELAY) setInterval(pollShared, 20000);
@@ -1960,21 +1971,45 @@
   window.addEventListener('resize', scaleStage);
 
   /* ---------------- start ---------------- */
+  // How long opening the slides took (shown at the bottom of the control page): ms after the window opened.
+  const boot = { shown: 0, from: '', shared: 0, deck: 0 };
   async function start() {
+    const ms = () => Math.round(performance.now());   // since the window started opening
     scaleStage();
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) stage.classList.add('no-motion');
+    // 1. What this laptop already has: its last copy of the settings and of this deck.
+    const local = lsGet(LS.state, null);
+    if (local) mergeState(local);
+    const copy = lsGet(LS.deck, null), haveCopy = !!(RELAY && copy && copy.raw && deckKey(copy.url) === deckKey(state.settings.saiUrl));
+    if (haveCopy) deck = copy;
+    // 2. Asked for at the same time: the shared settings and (if there's no copy) the deck.
+    const sharedP = RELAY ? relayGet({ action: 'state' }).then(d => ({ d }), e => ({ e })) : null;
+    const deckP = haveCopy ? null : loadDeck(false);
     await loadTemplates();
-    await loadState();
     await applyTemplate(state.settings.template);
-    await loadDeck(false);
+    if (deckP) await deckP;
     player.configure(state.settings.videos); aarthi.configure();
     renderLogos(); renderOverlays();
-    build();
-    if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch { } }
-    render();
+    build(); render();
     $('#loading').remove();
-    wake();
+    boot.shown = ms(); boot.from = haveCopy ? 'copy' : 'fresh';
+    wake(); broadcastStatus();
     toast('Slides ready. Press F for full screen, C for the control page.', false, 6000);
+    // the words are fitted again once the design's fonts have arrived (they can change the size slightly)
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => render()).catch(() => { });
+    // 3. Bring the slides up to date as the answers come in.
+    if (sharedP) {
+      const r = await sharedP;
+      if (r.e) toast('Could not load the shared slide settings, so this laptop’s last copy is being used. ' + r.e.message, true, 8000);
+      else if (r.d.state) { const inc = JSON.stringify(r.d.state); if (inc !== lastShared) { lastShared = inc; await useShared(r.d.state, false); } }
+      boot.shared = ms(); broadcastStatus();
+    }
+    if (haveCopy && deckKey(deck && deck.url) === deckKey(state.settings.saiUrl)) {
+      const before = JSON.stringify(deck.raw);
+      await loadDeck(false);
+      if (deck && JSON.stringify(deck.raw) !== before) afterEditNoSave();
+      boot.deck = ms(); broadcastStatus();
+    }
   }
   start();
 })();

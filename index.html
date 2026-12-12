@@ -627,7 +627,7 @@
       <p class="note">You can also drag items directly on the slides, and scroll over an item to resize it.</p>
     </section>
   </div>
-  <p class="note" style="text-align:center;margin-top:18px">Slides version 2026.12.12-57</p>
+  <p class="note" style="text-align:center;margin-top:18px">Slides version 2026.12.12-60<br><span id="boot-time"></span></p>
 </main>
 
 <div class="mini" id="mini" hidden>
@@ -703,7 +703,7 @@
   </form>
 </dialog>
 
-<script src="config.js?v=2026.12.12-57"></script>
+<script src="config.js?v=2026.12.12-60"></script>
 <script>
 (() => {
   'use strict';
@@ -714,8 +714,9 @@
   const chan = 'BroadcastChannel' in window ? new BroadcastChannel('bhajan-slides') : null;
   const getPin = () => { try { return JSON.parse(localStorage.getItem('bs.pin.v1') || '""'); } catch { return ''; } };
 
-  const VERSION = '2026.12.12-57';
+  const VERSION = '2026.12.12-60';
   const presenters = new Map();
+  const gone = new Set();   // slide windows that have closed (each window has its own id, so a new one is never in here)
   let status = null;
   let tkDirty = false, bannerDirty = false, tsDirty = false, deckDirty = false, sfDirty = false;
 
@@ -750,7 +751,7 @@
   /* ---------- connection with the slides window ---------- */
   function pickTarget() {
     const now = Date.now();
-    for (const [id, s] of presenters) if (now - s.at > 9000) presenters.delete(id);
+    for (const [id, s] of presenters) if (now - s.at > 5000) presenters.delete(id);   // (a closed window says goodbye at once)
     const all = [...presenters.values()];
     all.sort((a, b) => (b.fullscreen - a.fullscreen) || (b.visible - a.visible) || (b.at - a.at));
     return all[0] || null;
@@ -770,6 +771,9 @@
 
   function renderStatus() {
     status = pickTarget();
+    const bt = status && status.boot, sec = v => (v / 1000).toFixed(1) + ' s';
+    $('#boot-time').textContent = bt && bt.shown ? `The slides opened in ${sec(bt.shown)}${bt.from === 'copy' ? ' (from this laptop’s saved copy)' : ''}`
+      + (bt.shared ? `, shared settings ${sec(bt.shared)}` : '') + (bt.deck ? `, Sai Rhythms list checked ${sec(bt.deck)}` : '') + '.' : '';
     const connected = !!status, conn = $('#conn');
     if (connected) {
       conn.textContent = presenters.size > 1 ? (status.fullscreen ? 'Controlling the full-screen slides' : `1 of ${presenters.size} slide windows`) : 'Connected to the slides';
@@ -827,11 +831,12 @@
   if (chan) {
     chan.onmessage = ev => {
       const m = ev.data || {};
-      if (m.type === 'status') { presenters.set(m.id, m); renderStatus(); }
+      if (m.type === 'status') { if (!gone.has(m.id)) { presenters.set(m.id, m); renderStatus(); } }
+      else if (m.type === 'bye') { gone.add(m.id); presenters.delete(m.id); renderStatus(); }
       else if (m.req && waiting.has(m.req)) { waiting.get(m.req)(m); waiting.delete(m.req); }
     };
     const hello = () => chan.postMessage({ type: 'hello' });
-    hello(); setInterval(() => { hello(); setTimeout(renderStatus, 600); }, 3000);
+    hello(); setInterval(() => { hello(); setTimeout(renderStatus, 600); }, 2000);
   }
   setTimeout(renderStatus, 800);
   showTab(tab);
