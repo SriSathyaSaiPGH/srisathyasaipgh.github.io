@@ -172,45 +172,28 @@
     state.custom = state.custom.filter(c => !old(c.onlyDate));
     for (const k of Object.keys(state.edits)) if (old(state.edits[k].onlyDate)) delete state.edits[k];
   }
-  let quietSave = false;
-  function saveState(quiet = false) {
-    quietSave = quiet;
+  // Saves never pop up anything on the projected slides: the PIN is entered on the control page.
+  function saveState() {
     pruneOld();
     stashDeckData();
     lsSet(LS.state, state);
-    setEditorStatus(RELAY ? 'Saving…' : 'Saved on this laptop (preview mode).');
     if (!RELAY) return;
     clearTimeout(saveTimer);
     lastLocalSave = Date.now();
     saveTimer = setTimeout(() => { saveTimer = null; pushState(); }, 600);
   }
-  async function pushState(retry = true) {
-    let pin = lsGet(LS.pin, '');
-    if (!pin && quietSave) { setEditorStatus('Not shared yet: saved on this laptop only.'); lastSaveNote = 'Saved on this laptop only. Enter the PIN here to share with other laptops.'; broadcastStatus(); return; }
-    if (!pin) { pin = await askPin(); if (!pin) { setEditorStatus('Not shared yet: saved on this laptop only. Enter the PIN to share changes.'); return; } }
+  async function pushState() {
+    const pin = lsGet(LS.pin, '');
+    if (!pin) { lastSaveNote = 'Saved on this laptop only. Enter the PIN here to share with other laptops.'; broadcastStatus(); return; }
     try {
       const r = await relayPost({ action: 'saveState', pin, state });
-      if (r.ok) { lsSet(LS.pin, pin); setEditorStatus('Saved for every laptop.'); lastSaveNote = 'Saved for every laptop.'; lastShared = JSON.stringify(state); broadcastStatus(); return; }
-      if (r.error === 'wrong-pin') {
-        lsSet(LS.pin, '');
-        if (quietSave) { lastSaveNote = 'Not shared: the PIN didn’t match. Saved on this laptop only.'; broadcastStatus(); return; }
-        if (retry) { toast('That PIN didn’t match. Try again.', true); return pushState(false); }
-        setEditorStatus('Not shared: the PIN didn’t match. Changes are saved on this laptop only.');
-        return;
-      }
+      if (r.ok) { lastSaveNote = 'Saved for every laptop.'; lastShared = JSON.stringify(state); broadcastStatus(); return; }
+      if (r.error === 'wrong-pin') { lsSet(LS.pin, ''); lastSaveNote = 'Not shared: the PIN didn’t match. Saved on this laptop only.'; broadcastStatus(); return; }
       throw new Error(r.error || 'unknown error');
     } catch (e) {
-      setEditorStatus('Not shared: ' + e.message + ' Changes are saved on this laptop only.');
+      lastSaveNote = 'Not shared: ' + e.message + ' Saved on this laptop only.'; broadcastStatus();
     }
   }
-  function askPin() {
-    return new Promise(resolve => {
-      const d = $('#pin-dialog'); const input = d.querySelector('input'); input.value = '';
-      d.onclose = () => resolve(d.returnValue === 'ok' ? input.value.trim() : '');
-      d.showModal();
-    });
-  }
-  function setEditorStatus(t) { $('#editor-status').textContent = t; }
 
   /* ---------------- loading the deck ---------------- */
   async function loadDeck(manual = false) {
@@ -601,8 +584,6 @@
       if (!designCache[want]) ensureDesign(want).then(() => render());   // not loaded yet: show it as soon as it is
       useDesign(designCache[want] || designCache[state.settings.template] || template);
     }
-    $('#counter').textContent = live ? 'Open bhajan' : pages.length ? `${cur + 1} / ${pages.length}` : '0 / 0';
-    highlightEditorRow();
     if (!p) {
       slideEl.innerHTML = `<div class="col center"><div class="panel"><h1 class="s-title">No slides yet</h1><div class="s-meaning">${loadError ? 'The deck couldn’t be loaded: ' + esc(loadError) + '<br>' : ''}Check the Sai Rhythms link in Settings, then press Reload from list.</div></div></div>`;
       nextBox.hidden = true; stage.classList.remove('video-on', 'is-title', 'is-cover'); return;
@@ -783,23 +764,26 @@
     const line = parseFloat(getComputedStyle(s).fontSize) * 1.3;
     return Math.max(s.clientHeight * 0.5, s.clientHeight - line);
   }
-  function stepScroll(dir, frac) {
+  function stepScroll(dir, frac, instant = false) {
     const s = scroller(); if (!s) return false;
-    const behavior = stage.classList.contains('no-motion') ? 'auto' : 'smooth';
+    // smooth with the keyboard at the slides; an instant step when driven from the control page (a window
+    // that is covered or in the background may not animate a smooth scroll)
+    const behavior = instant || stage.classList.contains('no-motion') || document.visibilityState !== 'visible' ? 'auto' : 'smooth';
     if (dir > 0 && s.scrollTop + s.clientHeight < s.scrollHeight - 4) { s.scrollBy({ top: pageStep(s, frac), behavior }); return true; }
     if (dir < 0 && s.scrollTop > 4) { s.scrollBy({ top: -pageStep(s, frac), behavior }); return true; }
     return false;
   }
-  function advance(frac = 1) {
-    if (stepScroll(1, frac)) return;
+  // Next/Back always change the slide (keyboard arrows, clicker, control page). Scrolling a long bhajan is separate:
+  // ↑/↓ on the keyboard, the mouse wheel over the words, or the scroll buttons on the control page.
+  function nextSlide() {
     if (live) { if (liveQueue.length) projectSong(liveQueue[0]); return; }
     go(cur + 1);
   }
-  function retreat(frac = 1) {
-    if (stepScroll(-1, frac)) return;
-    if (live) { endLive(); return; }   // Back at the top of a projected bhajan returns to the deck slide you were on
-    go(cur - 1, true);
+  function prevSlide() {
+    if (live) { endLive(); return; }   // Back from a projected bhajan returns to the deck slide you were on
+    go(cur - 1);
   }
+  function scrollWords(dir, instant = false) { if (!stepScroll(dir, 1, instant)) return; setTimeout(broadcastStatus, instant ? 60 : 450); }
 
   /* ---------------- YouTube darshan video ---------------- */
   let videoPreview = null;   // live values while the Settings dialog is open
@@ -888,47 +872,14 @@
     if (it.edited) bits.push(state.edits[it.key] && state.edits[it.key].onlyDate ? 'edited for this session' : 'edited here');
     return { title: it.title, sub: bits.join(', ') };
   }
-  function renderEditor() {
-    const list = $('#slide-list');
-    list.innerHTML = '';
-    let lastSlot = null;
-    seq.forEach((en, i) => {
-      const slot = en.item ? en.item.slot : (en.custom.slot || '');
-      if (en.item && slot !== lastSlot && slot) {
-        const li = document.createElement('li'); li.className = 'sec'; li.textContent = slot; list.appendChild(li);
-        lastSlot = slot;
-      }
+  function editorList() {
+    const curEn = !live && pages[cur] ? pages[cur].en : null;
+    return seq.map(en => {
       const { title, sub } = entryLabel(en);
-      const li = document.createElement('li');
-      li.className = 'row' + (en.custom ? ' custom' : '') + (en.hidden ? ' hidden-slide' : '');
-      li.dataset.i = i;
-      const tools = [];
-      tools.push(`<button data-r="hide">${en.hidden ? 'Show' : 'Hide'}</button>`);
-      tools.push(`<button data-r="add" aria-label="Add a slide after ${esc(title)}">Add after</button>`);
-      tools.push(`<button data-r="edit">Edit</button>`);
-      if (en.custom) tools.push(`<button data-r="delete" class="danger">Delete</button>`);
-      li.innerHTML = `<div class="r-main" data-r="goto" title="Show this slide"><div class="r-title">${esc(title)}</div><div class="r-sub">${esc(sub)}</div></div><div class="r-tools">${tools.join('')}</div>`;
-      list.appendChild(li);
+      return { key: entryKeyOf(en), title, sub, section: en.item ? (en.item.slot || '') : '', hidden: !!en.hidden, custom: !!en.custom, cur: en === curEn };
     });
-    highlightEditorRow();
   }
-  function highlightEditorRow() {
-    const p = pages[cur];
-    document.querySelectorAll('#slide-list .row').forEach(r => r.classList.toggle('current', !!p && seq[+r.dataset.i] === p.en));
-  }
-  $('#slide-list').addEventListener('click', e => {
-    const btn = e.target.closest('[data-r]'); if (!btn) return;
-    const row = btn.closest('.row'); const en = seq[+row.dataset.i]; if (!en) return;
-    const act = btn.dataset.r;
-    if (act === 'goto') { const pi = pages.findIndex(p => p.en === en); if (pi >= 0) go(pi); else toast('This slide is hidden. Choose Show to include it.'); }
-    if (act === 'hide') toggleHidden(en);
-    if (act === 'add') openSlideDialog(null, en);
-    if (act === 'edit') { if (en.custom) openSlideDialog(en.custom); else openItemDialog(en.item); }
-    if (act === 'delete') {
-      if (!confirm(`Delete “${entryLabel(en).title}”?`)) return;
-      state.custom = state.custom.filter(c => c !== en.custom); afterEdit();
-    }
-  });
+  const findEntry = key => seq.find(en => entryKeyOf(en) === key);
   function toggleHidden(en) {
     if (en.custom) en.custom.hidden = !en.custom.hidden;
     else {
@@ -945,40 +896,39 @@
     if (focusEntryMatch) idx = pages.findIndex(p => p.en.custom === focusEntryMatch);
     if (idx < 0 && keep) idx = pages.findIndex(p => (keep.item && p.en.item && p.en.item.key === keep.item.key) || (keep.custom && p.en.custom === keep.custom));
     cur = idx >= 0 ? idx : Math.min(cur, Math.max(0, pages.length - 1));
-    render(); renderEditor(); saveState();
+    render(); saveState();
   }
-
-  /* add / edit custom slide */
-  let dialogCtx = null;
-  function openSlideDialog(custom, afterEntry) {
-    const d = $('#slide-dialog'), f = $('#slide-form');
-    dialogCtx = { custom, afterEntry };
-    $('#slide-dialog-title').textContent = custom ? 'Edit slide' : 'Add a slide';
-    f.type.value = custom ? custom.type : 'text';
-    f.title.value = custom ? (custom.title || '') : '';
-    f.body.value = custom ? (custom.body || '') : '';
-    f.meaning.value = custom ? (custom.meaning || '') : '';
-    f.image.value = custom ? (custom.image || '') : '';
-    f.video.checked = custom ? custom.video !== false : true;
-    f.onlyDate.checked = custom ? !!custom.onlyDate : false;
-    $('#slide-only-date').textContent = model && model.date ? model.date : 'this session';
-    syncSlideDialog();
-    d.showModal();
+  function itemFields(it) {
+    const show = ['title'];
+    if (it.kind === 'title') show.push('sub');
+    else if (it.orig.text) show.push('text', 'meaning');
+    else { show.push('lyrics'); if (it.isSong) show.push('singer', 'pitch'); show.push('meaning'); }
+    return show;
   }
-  function syncSlideDialog() {
-    const f = $('#slide-form'); const t = f.type.value;
-    f.querySelectorAll('[data-for]').forEach(l => { l.hidden = !l.dataset.for.split(' ').includes(t); });
+  // What the control page needs to fill its edit box for one slide.
+  function editData(key) {
+    const date = model && model.date ? model.date : '';
+    const en = findEntry(key);
+    if (!en) return null;
+    if (en.custom) {
+      const c = en.custom;
+      return { kind: 'custom', key, date, data: { type: c.type || 'text', title: c.title || '', body: c.body || '', meaning: c.meaning || '', image: c.image || '', video: c.video !== false, onlyDate: !!c.onlyDate } };
+    }
+    const it = en.item, e = state.edits[it.key], has = editApplies(e) ? e : {};
+    const show = itemFields(it), values = {};
+    for (const f of show) values[f] = typeof has[f] === 'string' ? has[f] : (it.orig[f] || '');
+    return { kind: 'item', key, date, isTitle: it.kind === 'title', show, values, onlyDate: e ? !!e.onlyDate : !!it.isSong, hasEdit: !!e };
   }
-  $('#slide-form').type.addEventListener('change', syncSlideDialog);
-  $('#slide-dialog').addEventListener('close', () => {
-    const d = $('#slide-dialog'); if (d.returnValue !== 'save' || !dialogCtx) return;
-    const f = $('#slide-form');
-    const data = { type: f.type.value, title: f.title.value.trim(), body: f.body.value.replace(/\s+$/, ''), meaning: f.meaning.value.trim(), image: f.image.value.trim(), video: f.video.checked, onlyDate: f.onlyDate.checked && model && model.date ? model.date : '' };
+  function saveCustom({ key, after, data }) {
+    data = data || {};
+    const clean = { type: ['text', 'image', 'darshan'].includes(data.type) ? data.type : 'text', title: String(data.title || '').trim(), body: String(data.body || '').replace(/\s+$/, ''),
+      meaning: String(data.meaning || '').trim(), image: String(data.image || '').trim(), video: data.video !== false, onlyDate: data.onlyDate && model && model.date ? model.date : '' };
     let target;
-    if (dialogCtx.custom) { Object.assign(dialogCtx.custom, data); target = dialogCtx.custom; }
+    const en = key ? findEntry(key) : null;
+    if (en && en.custom) { Object.assign(en.custom, clean); target = en.custom; }
     else {
-      const a = dialogCtx.afterEntry;
-      target = { id: uid(), hidden: false, ...data };
+      const a = after && after !== '__start__' ? findEntry(after) : null;
+      target = { id: uid(), hidden: false, ...clean };
       if (!a) { target.after = '__start__'; target.slot = ''; state.custom.unshift(target); }
       else if (a.item) {
         target.after = a.item.key; target.slot = a.item.slot;
@@ -990,46 +940,24 @@
         state.custom.splice(state.custom.indexOf(a.custom) + 1, 0, target);
       }
     }
-    dialogCtx = null;
     afterEdit(target);
-  });
-
-  /* edit a slide that comes from Sai Rhythms (changes are stored as overrides) */
-  let itemCtx = null;
-  function openItemDialog(it) {
-    const d = $('#item-dialog'), f = $('#item-form');
-    itemCtx = it;
-    const e = state.edits[it.key];
-    const has = editApplies(e) ? e : {};
-    const val = fld => typeof has[fld] === 'string' ? has[fld] : it.orig[fld];
-    const show = new Set(['title']);
-    if (it.kind === 'title') show.add('sub');
-    else if (it.orig.text) { show.add('text'); show.add('meaning'); }
-    else {
-      show.add('lyrics');
-      if (it.isSong) { show.add('singer'); show.add('pitch'); }
-      show.add('meaning');
-    }
-    f.querySelectorAll('[data-field]').forEach(l => { l.hidden = !show.has(l.dataset.field); });
-    for (const fld of EDIT_FIELDS) if (f[fld]) f[fld].value = val(fld);
-    f.onlyDate.checked = e ? !!e.onlyDate : !!it.isSong;
-    $('#item-only-date').textContent = model && model.date ? model.date : 'this session';
-    $('#item-dialog-title').textContent = it.kind === 'title' ? 'Edit the title slide' : 'Edit slide';
-    $('#item-reset').hidden = !e;
-    f.dataset.show = [...show].join(' ');
-    d.showModal();
   }
-  $('#item-dialog').addEventListener('close', () => {
-    const d = $('#item-dialog'), it = itemCtx; itemCtx = null;
-    if (!it || (d.returnValue !== 'save' && d.returnValue !== 'reset')) return;
-    if (d.returnValue === 'reset') { delete state.edits[it.key]; afterEdit(); toast('Back to the Sai Rhythms version.'); return; }
-    const f = $('#item-form'), show = f.dataset.show.split(' '), e = {};
+  function saveItem({ key, values, onlyDate }) {
+    const en = findEntry(key); if (!en || !en.item) return;
+    const it = en.item, e = {};
     const norm = s => String(s || '').replace(/\r/g, '').replace(/[ \t]+$/gm, '').trim();
-    for (const fld of show) if (norm(f[fld].value) !== norm(it.orig[fld])) e[fld] = norm(f[fld].value);
+    for (const f of itemFields(it)) if (values && typeof values[f] === 'string' && norm(values[f]) !== norm(it.orig[f])) e[f] = norm(values[f]);
     if (!Object.keys(e).length) delete state.edits[it.key];
-    else { if (f.onlyDate.checked && model && model.date) e.onlyDate = model.date; state.edits[it.key] = e; }
+    else { if (onlyDate && model && model.date) e.onlyDate = model.date; state.edits[it.key] = e; }
     afterEdit();
-  });
+  }
+  function resetItem(key) { const en = findEntry(key); if (!en || !en.item) return; delete state.edits[en.item.key]; afterEdit(); }
+  function deleteCustom(key) { const en = findEntry(key); if (!en || !en.custom) return; state.custom = state.custom.filter(c => c !== en.custom); afterEdit(); }
+  function gotoEntry(key) {
+    const en = findEntry(key); if (!en) return;
+    const pi = pages.findIndex(p => p.en === en);
+    if (pi >= 0) go(pi); else toast('This slide is hidden. Choose Show to include it.', false, 3000);
+  }
 
   /* title slide: text and optional picture */
   // The title picture is a link: a file in the site's images folder (images/cover.png) or a web address.
@@ -1059,7 +987,7 @@
     const same = en => keep && ((keep.item && en.item && en.item.key === keep.item.key) || (keep.custom && en.custom && en.custom.id === keep.custom.id));
     const first = pages.findIndex(p => same(p.en));
     if (first >= 0) { let i = first; while (pages[i + 1] && same(pages[i + 1].en) && pages[i].pageNo < keepPage) i++; cur = i; }
-    render(); if (!$('#editor').hidden) renderEditor();
+    render();
     toast(`Text size ${Math.round(zoom * 100)}%`, false, 1500);
   }
 
@@ -1261,7 +1189,7 @@
     arranging = on;
     document.body.classList.toggle('arranging', on);
     $('#arrange-bar').hidden = !on;
-    if (on) { toggleEditor(false); document.body.classList.remove('idle'); }
+    if (on) document.body.classList.remove('idle');
     selKey = null; updateArrangeBar(); applyLayout(); broadcastStatus();
   }
   function updateArrangeBar() {
@@ -1349,87 +1277,14 @@
     afterEditNoSave(); saveState(true);
   }
 
-  /* ---------------- settings ---------------- */
-  function openSettings() {
-    const f = $('#settings-form'), s = state.settings;
-    f.template.innerHTML = templates.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
-    f.saiUrl.value = s.saiUrl; f.videos.value = s.videos; f.videoOn.value = s.videoOn; f.template.value = s.template;
-    f.maxLines.value = s.maxLines; f.longText.value = s.longText || 'scroll'; f.showMeaning.checked = s.showMeaning; f.showSinger.checked = s.showSinger; f.titleSlide.checked = s.titleSlide;
-    for (const n of VIDEO_FIELDS) f[n].value = s[n];
-    f.banner.value = state.banner || ''; f.showClock.checked = !!s.showClock; f.nextMode.value = s.nextMode || 'two';
-    { const t = titleSlideInfo(); f.titleText.value = t.title; f.titleText.placeholder = t.origTitle; f.titleSub.value = t.sub; f.titleSub.placeholder = t.origSub || 'Line under the title'; f.cover.value = t.cover; }
-    f.tickerText.value = (state.ticker && state.ticker.text) || ''; f.tickerOn.checked = !!(state.ticker && state.ticker.on); f.tickerSpeed.value = (state.ticker && state.ticker.speed) || 'slow';
-    showRangeValues();
-    f.logo1.value = s.logo1 || ''; f.logo1Pos.value = s.logo1Pos || 'off'; f.logo2.value = s.logo2 || ''; f.logo2Pos.value = s.logo2Pos || 'off'; f.logoSize.value = s.logoSize || 'medium'; f.logoBacking.value = s.logoBacking || 'design';
-    $('#settings-dialog').showModal();
+  /* ---------------- backup (download / restore from the control page) ---------------- */
+  function backupData() { stashDeckData(); return JSON.parse(JSON.stringify(state)); }
+  async function restoreBackup(data) {
+    if (!data || !data.settings) throw new Error('This file isn’t a slides backup.');
+    mergeState(data);
+    player.configure(state.settings.videos); renderLogos(); renderOverlays(); lastBg = ''; await applyTemplate(state.settings.template); await loadDeck(true);
+    afterEdit(); toast('Backup restored.', false, 2500);
   }
-  const VIDEO_FIELDS = ['videoSide', 'videoWidth', 'videoZoom', 'videoFocusX', 'videoFocusY', 'videoFeather'];
-  function showRangeValues() {
-    document.querySelectorAll('#settings-form [data-show-value]').forEach(o => { const i = $('#settings-form')[o.dataset.showValue]; o.textContent = i.value + '%'; });
-  }
-  $('#settings-form').addEventListener('input', e => {
-    if (!VIDEO_FIELDS.includes(e.target.name)) return;
-    const f = $('#settings-form');
-    videoPreview = { ...state.settings };
-    for (const n of VIDEO_FIELDS) videoPreview[n] = n === 'videoSide' ? f[n].value : +f[n].value;
-    showRangeValues(); render();
-  });
-  $('#settings-dialog').addEventListener('close', async () => {
-    videoPreview = null;
-    if ($('#settings-dialog').returnValue !== 'save') { render(); return; }
-    const f = $('#settings-form'), s = state.settings;
-    const newUrl = f.saiUrl.value.trim();
-    const urlChanged = newUrl !== s.saiUrl;
-    const tplChanged = f.template.value !== s.template;
-    const typedBanner = f.banner.value.trim(), bannerBefore = state.banner || '';
-    const tickerBefore = cleanTicker(state.ticker);
-    const titleBefore = titleSlideInfo();
-    const typedTitle = { title: f.titleText.value.trim(), sub: f.titleSub.value.trim(), cover: f.cover.value.trim() };
-    if (urlChanged) switchDeck(newUrl);           // the newly chosen deck brings its own top text…
-    if (!urlChanged || typedBanner !== bannerBefore) state.banner = typedBanner;   // …unless it was just changed here
-    const typedTicker = cleanTicker({ text: f.tickerText.value.trim(), on: f.tickerOn.checked, speed: f.tickerSpeed.value });
-    if (!urlChanged || JSON.stringify(typedTicker) !== JSON.stringify(tickerBefore)) state.ticker = typedTicker;
-    const titleTouched = typedTitle.title !== titleBefore.title || typedTitle.sub !== titleBefore.sub || typedTitle.cover !== titleBefore.cover;
-    if (!urlChanged || titleTouched) setTitleSlide(typedTitle);
-    Object.assign(s, {
-      showClock: f.showClock.checked, nextMode: f.nextMode.value,
-      videos: f.videos.value.trim(), videoOn: f.videoOn.value, template: f.template.value,
-      maxLines: Math.max(4, Math.min(20, +f.maxLines.value || 10)), longText: f.longText.value,
-      showMeaning: f.showMeaning.checked, showSinger: f.showSinger.checked, titleSlide: f.titleSlide.checked,
-      videoSide: f.videoSide.value, videoWidth: +f.videoWidth.value, videoZoom: +f.videoZoom.value,
-      videoFocusX: +f.videoFocusX.value, videoFocusY: +f.videoFocusY.value, videoFeather: +f.videoFeather.value,
-      logo1: f.logo1.value.trim(), logo1Pos: f.logo1Pos.value, logo2: f.logo2.value.trim(), logo2Pos: f.logo2Pos.value, logoSize: f.logoSize.value, logoBacking: f.logoBacking.value,
-    });
-    player.configure(s.videos);
-    renderLogos(); renderOverlays();
-    if (tplChanged) { lastBg = ''; await applyTemplate(s.template); }
-    if (urlChanged) await loadDeck(true);
-    afterEdit();
-    toast('Settings saved.');
-  });
-  $('#settings-form').addEventListener('click', e => {
-    const a = e.target.closest('[data-act]'); if (!a) return;
-    if (a.dataset.act === 'arrange') { $('#settings-dialog').close('cancel'); setArrange(true); return; }
-    if (a.dataset.act === 'export') {
-      stashDeckData();
-      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-      const link = document.createElement('a'); link.href = URL.createObjectURL(blob);
-      link.download = `bhajan-slides-backup-${new Date().toISOString().slice(0, 10)}.json`; link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 2000);
-    }
-    if (a.dataset.act === 'import') $('#import-file').click();
-  });
-  $('#import-file').addEventListener('change', async e => {
-    const file = e.target.files[0]; if (!file) return;
-    try {
-      const data = JSON.parse(await file.text());
-      if (!data.settings) throw new Error('This file isn’t a slides backup.');
-      mergeState(data); $('#settings-dialog').close('cancel');
-      player.configure(state.settings.videos); renderLogos(); renderOverlays(); lastBg = ''; await applyTemplate(state.settings.template); await loadDeck(true);
-      afterEdit(); toast('Backup restored.');
-    } catch (err) { toast('Couldn’t restore: ' + err.message, true); }
-    e.target.value = '';
-  });
 
   /* ---------------- reload ---------------- */
   async function applySharedChanges() {
@@ -1451,48 +1306,32 @@
     let idx = -1;
     if (keep) idx = pages.findIndex(p => (keep.item && p.en.item && p.en.item.key === keep.item.key) || (keep.custom && p.en.custom && p.en.custom.id === keep.custom.id));
     cur = idx >= 0 ? idx : Math.min(cur, Math.max(0, pages.length - 1));
-    render(); renderEditor();
+    render();
   }
 
   /* ---------------- input ---------------- */
-  function toggleEditor(force) {
-    const ed = $('#editor');
-    const open = force ?? ed.hidden;
-    ed.hidden = !open;
-    if (open) { renderEditor(); setEditorStatus(RELAY ? 'Changes here are shared with every laptop.' : 'Preview mode: changes are saved on this laptop only.'); const c = $('#slide-list .row.current'); if (c) c.scrollIntoView({ block: 'center' }); }
-  }
   function fullscreen() {
     if (document.fullscreenElement) document.exitFullscreen();
     else document.documentElement.requestFullscreen().catch(() => toast('Full screen was blocked. Press F11 instead.', true));
   }
-  $('#controls').addEventListener('click', e => {
-    const b = e.target.closest('[data-act]'); if (!b) return;
-    ({ prev: () => retreat(), next: () => advance(), reload, editor: () => toggleEditor(), settings: openSettings, controls: openControls, fullscreen, smaller: () => setZoom(zoom - 0.1), larger: () => setZoom(zoom + 0.1) })[b.dataset.act]();
-  });
-  $('#editor').addEventListener('click', e => {
-    const b = e.target.closest('[data-act]'); if (!b) return;
-    if (b.dataset.act === 'close-editor') toggleEditor(false);
-    if (b.dataset.act === 'add-start') openSlideDialog(null, null);
-  });
   $('#viewport').addEventListener('click', e => {
-    if (!$('#editor').hidden || arranging) return;
-    if (e.target.closest('.scroller')) return;   // clicking inside lyrics shouldn't jump away
-    if (e.clientX < window.innerWidth * 0.25) retreat(); else advance();
+    if (arranging) return;
+    if (e.target.closest('.scroller')) return;   // clicking inside the words shouldn't jump away (use ↑/↓ to scroll them)
+    if (e.clientX < window.innerWidth * 0.25) prevSlide(); else nextSlide();
   });
   document.addEventListener('keydown', e => {
-    if (document.querySelector('dialog[open]')) return;
     if (e.target.matches('input, textarea, select')) return;
     if (arranging) { if (arrangeKey(e)) e.preventDefault(); return; }
     const k = e.key;
     if (k === 'l' || k === 'L') { setArrange(true); return; }
-    if (k === 'ArrowDown') { e.preventDefault(); advance(0.35); }
-    else if (k === 'ArrowUp') { e.preventDefault(); retreat(0.35); }
-    else if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(k)) { e.preventDefault(); advance(); }
-    else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(k)) { e.preventDefault(); retreat(); }
+    if (k === 'ArrowDown') { e.preventDefault(); scrollWords(1); }        // ↑/↓ only scroll the words of a long bhajan
+    else if (k === 'ArrowUp') { e.preventDefault(); scrollWords(-1); }
+    else if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(k)) { e.preventDefault(); nextSlide(); }   // ←/→ only change slides
+    else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(k)) { e.preventDefault(); prevSlide(); }
     else if (k === 'Home') go(0);
     else if (k === 'End') go(pages.length - 1);
     else if (k === 'r' || k === 'R') reload();
-    else if (k === 'e' || k === 'E') toggleEditor();
+    else if (k === 'e' || k === 'E') openControls();
     else if (k === 'f' || k === 'F') fullscreen();
     else if (k === 'b' || k === 'B' || k === '.') { blackout = !blackout; $('#blackout').hidden = !blackout; }
     else if (k === 'v' || k === 'V') { videoForced = !videoForced; render(); toast(videoForced ? 'Darshan video on.' : 'Darshan video off for now.', false, 2000); }
@@ -1501,7 +1340,7 @@
     else if (k === '0') setZoom(1);
     else if (k === 'c' || k === 'C') openControls();
     else if (k === 'p' || k === 'P') setPhoto({ on: !(state.photo && state.photo.on) });
-    else if (k === 'Escape') { if (live) endLive(); else toggleEditor(false); }
+    else if (k === 'Escape') { if (live) endLive(); }
   });
 
   window.addEventListener('storage', async e => {
@@ -1520,7 +1359,7 @@
     let idx = -1;
     if (keep) idx = pages.findIndex(p => (keep.item && p.en.item && p.en.item.key === keep.item.key) || (keep.custom && p.en.custom && p.en.custom.id === keep.custom.id));
     cur = idx >= 0 ? idx : Math.min(cur, Math.max(0, pages.length - 1));
-    render(); if (!$('#editor').hidden) renderEditor();
+    render();
   }
 
   /* ---------------- control page link ---------------- */
@@ -1557,6 +1396,8 @@
       arrangeKeys: arranging ? movables().map(([k]) => ({ key: k, label: ARRANGE_LABEL[k] })) : [], selKey,
       arrangeSel: arranging && selKey ? placeOf(selKey) : null,
       relay: !!RELAY, hasPin: !!lsGet(LS.pin, ''), saveNote: lastSaveNote,
+      scrollPos: (() => { const s = scroller(); return s ? { up: s.scrollTop > 4, down: s.scrollTop + s.clientHeight < s.scrollHeight - 4 } : null; })(),
+      edList: editorList(), deckDate: model && model.date ? model.date : '',
     });
   }
   if (chan) chan.onmessage = async ev => {
@@ -1564,8 +1405,21 @@
     if (m.type === 'hello') { broadcastStatus(); return; }
     if (m.type !== 'cmd' || (m.target && m.target !== myId)) return;
     switch (m.cmd) {
-      case 'next': advance(); break;
-      case 'prev': retreat(); break;
+      case 'next': nextSlide(); break;
+      case 'prev': prevSlide(); break;
+      case 'scroll': scrollWords(m.dir > 0 ? 1 : -1, true); break;
+      case 'edHide': { const en = findEntry(m.key); if (en) toggleHidden(en); break; }
+      case 'edGoto': gotoEntry(m.key); break;
+      case 'edGet': chan.postMessage({ type: 'edData', req: m.req, data: editData(m.key) }); return;
+      case 'edSaveCustom': saveCustom(m); break;
+      case 'edSaveItem': saveItem(m); break;
+      case 'edResetItem': resetItem(m.key); break;
+      case 'edDelete': deleteCustom(m.key); break;
+      case 'backupGet': chan.postMessage({ type: 'backup', req: m.req, data: backupData() }); return;
+      case 'backupRestore':
+        try { await restoreBackup(m.data); chan.postMessage({ type: 'backupDone', req: m.req, ok: true }); }
+        catch (err) { chan.postMessage({ type: 'backupDone', req: m.req, ok: false, error: err.message }); }
+        break;
       case 'goto': go(+m.i || 0); break;
       case 'gotoTitle': { const t = pages.findIndex(p => p.kind === 'title'); if (t >= 0) go(t); else toast('The title slide is turned off in Settings.', false, 3000); break; }
       case 'blackout': blackout = !blackout; $('#blackout').hidden = !blackout; break;
@@ -1612,7 +1466,7 @@
 
   // Changes saved on another laptop (or from a phone) reach this screen within about 20 seconds.
   async function pollShared() {
-    if (!RELAY || document.querySelector('dialog[open]') || !$('#editor').hidden || saveTimer && Date.now() - lastLocalSave < 3000) return;
+    if (!RELAY || arranging || saveTimer && Date.now() - lastLocalSave < 3000) return;
     try {
       const data = await relayGet({ action: 'state' });
       if (!data.state) return;
@@ -1633,7 +1487,7 @@
   function wake() {
     document.body.classList.remove('idle');
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => { if ($('#editor').hidden && !document.querySelector('dialog[open]')) document.body.classList.add('idle'); }, 2500);
+    idleTimer = setTimeout(() => { if (!arranging) document.body.classList.add('idle'); }, 2500);
   }
   ['mousemove', 'mousedown', 'touchstart'].forEach(ev => document.addEventListener(ev, wake, { passive: true }));
 
@@ -1659,6 +1513,7 @@
     render();
     $('#loading').remove();
     wake();
+    toast('Slides ready. Press F for full screen, C for the control page.', false, 6000);
   }
   start();
 })();
