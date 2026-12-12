@@ -625,9 +625,16 @@
 
     renderPhoto(p);
     slideEl.innerHTML = slideHtml(p, colClass);
-    fitText();
     renderNext(p);
     applyLayout();
+    reserveFoot();
+    fitText();
+  }
+  // The words end just above whatever sits at the bottom (the Next box or the clock), so
+  // they get all the height that's actually free.
+  function reserveFoot() {
+    const h = el => (!el || el.hidden || getComputedStyle(el).display === 'none') ? 0 : el.getBoundingClientRect().height / (stageScale || 1);
+    stage.style.setProperty('--foot-space', Math.round(Math.max(h(nextBox), h($('#clock')), 40) + 18) + 'px');
   }
 
   function leadHtml(it) {
@@ -707,10 +714,10 @@
     const show = mode !== 'off' && nx && (nx.isSong || (it && it.isSong));
     if (!show || p.kind === 'title') { nextBox.hidden = true; return; }
     const meta = x => x.isSong && (x.singer || x.pitch)
-      ? `<div class="nb-meta">${x.singer ? `<span>${esc(x.singer)}</span>` : ''}${x.pitch ? `<span class="pitch">${esc(x.pitch)}</span>` : ''}</div>` : '';
+      ? `<span class="nb-meta">${x.singer ? `<span>${esc(x.singer)}</span>` : ''}${x.pitch ? `<span class="pitch">${esc(x.pitch)}</span>` : ''}</span>` : '';
     const n2 = mode === 'two' ? p.next2 : null;
-    const after = n2 ? `<div class="nb-after"><div class="nb-label">After that</div><div class="nb-title">${esc(n2.title)}</div>${meta(n2)}</div>` : '';
-    nextBox.innerHTML = `<div class="nb-label">Next</div><div class="nb-title">${esc(nx.title)}</div>${meta(nx)}${after}`;
+    const after = n2 ? `<div class="nb-row nb-after"><span class="nb-label">After that</span><span class="nb-title">${esc(n2.title)}</span>${meta(n2)}</div>` : '';
+    nextBox.innerHTML = `<div class="nb-row"><span class="nb-label">Next</span><span class="nb-title">${esc(nx.title)}</span>${meta(nx)}</div>${after}`;
     nextBox.hidden = false;
   }
 
