@@ -463,3 +463,14 @@ body.arranging #photo.on { pointer-events: auto; }
 #stage.fade-video #fade-frame, #stage.fade-photo #fade-frame { opacity: .28; }
 #stage.fade-video #fade-frame > iframe { opacity: 1; }
 #stage.fade-photo #fade-img { opacity: 1; }
+
+/* layout 1: the meaning box is as short as it can be, so the words get the room. The label runs in at the start of
+   the meaning, and the whole block reaches down to the clock's line. */
+.col.stacked { gap: 14px; }
+.col.stacked > .panel.mean-box { padding: 14px 30px 16px; }
+.col.stacked .s-meaning-run { width: 100%; }
+.col.stacked .mean-box .s-meaning { margin: 0; }
+.col.stacked .mean-box .s-mlabel { display: inline; font-style: normal; font-size: 0.62em; margin: 0 0.7em 0 0; vertical-align: 0.12em; }
+
+/* the clock moves to the side away from the words (Swami's side) */
+#stage.clock-right #clock { left: auto; right: 40px; }

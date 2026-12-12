@@ -165,6 +165,10 @@
   .lay-preview .m { background: var(--card); border: 1.5px dashed var(--gold); font-style: italic; }
   .lay-preview .v { background: repeating-linear-gradient(45deg, rgba(168,127,47,.25) 0 6px, rgba(168,127,47,.1) 6px 12px); color: var(--muted); }
   .aarthi-card .tools button { flex: 1 1 auto; }
+  .ph-frame { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 8px; }
+  .ph-frame-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  #pf-sliders { display: grid; gap: 8px; }
+  #pf-sliders[hidden] { display: none; }
   .savebar { position: sticky; bottom: 70px; z-index: 5; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; display: flex; align-items: center; gap: 8px; box-shadow: 0 10px 30px -18px rgba(0,0,0,.5); }
   .savebar .note { flex: 1; margin: 0; }
 </style>
@@ -298,6 +302,16 @@
         <button data-ph="prev" aria-label="Previous photo">‹</button>
         <button data-ph="next" aria-label="Next photo">›</button>
         <button id="ph-browse">Choose…</button>
+      </div>
+      <div id="ph-frame" class="ph-frame" hidden>
+        <div class="ph-frame-row"><span id="ph-frame-state"></span><button id="pf-adjust">Adjust</button></div>
+        <div id="pf-sliders" hidden>
+          <label class="range">Zoom <span id="pf-zv"></span><input type="range" id="pf-z" min="50" max="300" step="5"></label>
+          <label class="range">Left to right <span id="pf-xv"></span><input type="range" id="pf-x" min="0" max="100" step="1"></label>
+          <label class="range">Top to bottom <span id="pf-yv"></span><input type="range" id="pf-y" min="0" max="100" step="1"></label>
+          <p class="note" style="margin:0">Shows live on the slides. Kept for this photo in every layout, on every laptop.</p>
+          <div class="tools"><button id="pf-done" class="primary">Done</button><button id="pf-auto">Back to automatic</button></div>
+        </div>
       </div>
       <p class="note" id="ph-help"></p>
       <div class="actions left" id="ph-unpin-row" hidden style="margin-top:4px">
@@ -440,7 +454,7 @@
           <div class="stack">
             <label>Layout
               <select name="bhajanLayout">
-                <option value="L1">1 · Swami on one side, the words with the meaning under them</option>
+                <option value="L1">1 · Swami on one side, the words with the meaning under them (same box)</option>
                 <option value="L2">2 · Swami in the middle, the words and the meaning either side</option>
                 <option value="L3">3 · Swami in a window above the meaning, the words beside them</option>
               </select>
@@ -608,7 +622,7 @@
       <p class="note">You can also drag items directly on the slides, and scroll over an item to resize it.</p>
     </section>
   </div>
-  <p class="note" style="text-align:center;margin-top:18px">Slides version 2026.12.12-51</p>
+  <p class="note" style="text-align:center;margin-top:18px">Slides version 2026.12.12-54</p>
 </main>
 
 <div class="mini" id="mini" hidden>
@@ -684,7 +698,7 @@
   </form>
 </dialog>
 
-<script src="config.js?v=2026.12.12-51"></script>
+<script src="config.js?v=2026.12.12-54"></script>
 <script>
 (() => {
   'use strict';
@@ -695,7 +709,7 @@
   const chan = 'BroadcastChannel' in window ? new BroadcastChannel('bhajan-slides') : null;
   const getPin = () => { try { return JSON.parse(localStorage.getItem('bs.pin.v1') || '""'); } catch { return ''; } };
 
-  const VERSION = '2026.12.12-51';
+  const VERSION = '2026.12.12-54';
   const presenters = new Map();
   let status = null;
   let tkDirty = false, bannerDirty = false, tsDirty = false, deckDirty = false, sfDirty = false;
@@ -899,13 +913,13 @@
     const box = (cls, r, text, top, bottom) => r ? `<div class="${cls}" style="left:${r[0] / 8}px;width:${r[1] / 8}px;top:${top}px;bottom:${bottom}px">${text}</div>` : '';
     let html = b.fade ? '<div class="v" style="left:0;right:0;top:0;bottom:0;opacity:.45"></div>' : '';
     if (L === 'L3') html += box('v', b.win, 'Swami', 10, 70) + box('w', b.w, 'Words', 10, 18) + box('m', b.m, 'Meaning', 71, 18);
-    else if (b.stack) html += box('v', b.v, 'Swami', 0, 0) + box('w', b.w, 'Words', 10, 52) + box('m', b.w, 'Meaning', 87, 18);
+    else if (b.stack) html += box('v', b.v, 'Swami', 0, 0) + box('w', b.w, 'Words, with the meaning under them', 10, 8);
     else html += box('v', b.v, 'Swami', 0, 0) + box('w', b.w, 'Words', 10, 18) + box('m', b.m, 'Meaning', 10, 18);
     $('#lay-preview').innerHTML = html;
     sf.querySelector('[data-lay="L3"]').hidden = L !== 'L3';
     $('#lay-note').textContent = (L === 'L1' ? 'The Next box sits on Swami’s side, so the words get the room. '
       : L === 'L2' ? 'Bhajans without a meaning use layout 1. ' : 'Swami’s window is a little smaller on bhajans with a meaning. ')
-      + 'When the darshan video is off, Swami’s photo takes its place. Zoom and focus under Darshan video keep him in view.';
+      + 'The clock sits on Swami’s side. When the darshan video is off, Swami’s photo takes its place, framed automatically around his face (Live tab → Swami’s photo → Adjust, for any photo that needs it).';
   }
   $('#sf').addEventListener('input', drawLayout); $('#sf').addEventListener('change', drawLayout);
 
@@ -1339,7 +1353,32 @@
     $('#ph-toggle').classList.toggle('primary', !curPhoto.on);
     $('#ph-toggle-2').textContent = curPhoto.on ? 'Hide photo' : 'Show photo';
     document.querySelectorAll('#ph-grid button').forEach(b => b.classList.toggle('on', curPhoto.on && b.dataset.file === shown));
+    showFrame(curPhoto.frame);
   }
+  // Framing the photo showing now by hand (most photos are framed automatically around Swami's face)
+  let pfOpen = false, pfFile = '', pfTimer = null;
+  function showFrame(fr) {
+    $('#ph-frame').hidden = !fr || !status;
+    if (!fr) { pfOpen = false; $('#pf-sliders').hidden = true; return; }
+    if (pfOpen && fr.file !== pfFile) pfOpen = false;   // the photo changed: close the sliders
+    $('#ph-frame-state').textContent = fr.manual ? 'This photo: framed by hand' : 'This photo: framed automatically';
+    $('#pf-sliders').hidden = !pfOpen; $('#pf-adjust').hidden = pfOpen;
+    $('#pf-auto').disabled = !fr.manual;
+    if (!pfDragging) { $('#pf-z').value = fr.z; $('#pf-x').value = fr.x; $('#pf-y').value = fr.y; pfShowVals(); }
+  }
+  let pfDragging = false;
+  function pfShowVals() { $('#pf-zv').textContent = $('#pf-z').value + '%'; $('#pf-xv').textContent = $('#pf-x').value + '%'; $('#pf-yv').textContent = $('#pf-y').value + '%'; }
+  function pfSend(save) {
+    const fr = { z: +$('#pf-z').value, x: +$('#pf-x').value, y: +$('#pf-y').value };
+    send('photoFrame', { file: pfFile, frame: fr, save });
+  }
+  $('#pf-adjust').addEventListener('click', () => { if (!curPhoto.frame) return; pfOpen = true; pfFile = curPhoto.frame.file; showFrame(curPhoto.frame); });
+  $('#pf-done').addEventListener('click', () => { pfOpen = false; showFrame(curPhoto.frame); });
+  $('#pf-auto').addEventListener('click', () => { send('photoFrame', { file: pfFile, frame: null, save: true }); });
+  ['#pf-z', '#pf-x', '#pf-y'].forEach(id => {
+    $(id).addEventListener('input', () => { pfDragging = true; pfShowVals(); clearTimeout(pfTimer); pfTimer = setTimeout(() => { pfTimer = null; pfSend(false); }, 50); });
+    $(id).addEventListener('change', () => { pfDragging = false; clearTimeout(pfTimer); pfTimer = null; pfSend(true); });
+  });
   function renderPhotoGrid() {
     const g = $('#ph-grid');
     if (!photos || !photos.length) { g.innerHTML = '<p class="note">No photos found. Upload them to the <b>photos</b> folder on GitHub together with its <code>index.json</code> (see SETUP.md).</p>'; return; }

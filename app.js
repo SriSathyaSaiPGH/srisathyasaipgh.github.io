@@ -35,6 +35,7 @@
     videoFocusX: 50,    // % across the video to centre on
     videoFocusY: 40,    // % down the video to centre on
     videoFeather: 35,   // % of the video area that fades into the slide
+    photoFrames: {},    // Swami's photo in the bhajan layouts: photos framed by hand, { file: { z, x, y } }; the rest are automatic
     bhajanLayout: 'L1', // L1: Swami on one side, the words with their meaning under them on the other;
                         // L2: Swami in the middle, words on one side, meaning on the other;
                         // L3: Swami in a framed window above the meaning, words beside them (faded video behind)
@@ -677,14 +678,16 @@
     if (!col || col.classList.contains('full')) return;
     const x0 = col.offsetLeft, x1 = x0 + col.offsetWidth;
     const side = x1 - x0 > 1400 ? 'middle' : (x0 + x1) / 2 < 960 ? 'left' : 'right';
+    // the clock sits on the side away from the words (Swami's side); slides with words across the middle keep it where it was
+    if (side !== 'middle') stage.classList.toggle('clock-right', side === 'left');
     const other = state.settings.nextPos === 'other' || col.classList.contains('l1');   // layout 1: always on Swami's side
     if (other && side === 'right') {          // words on the right: bottom left, above the clock
       s.right = 'auto'; s.left = '40px'; s.bottom = 'calc(var(--foot, 40px) + 86px)'; s.minWidth = '0'; s.maxWidth = Math.max(380, x0 - 70) + 'px';
-    } else if (other && side === 'left') {    // words on the left: bottom right
-      s.minWidth = '0'; s.maxWidth = Math.max(380, 1920 - x1 - 80) + 'px';
+    } else if (other && side === 'left') {    // words on the left: bottom right, above the clock
+      s.minWidth = '0'; s.maxWidth = Math.max(380, 1920 - x1 - 80) + 'px'; s.bottom = 'calc(var(--foot, 40px) + 86px)';
     } else {                                                                 // under the words, lined up with their right edge
       s.right = Math.max(38, Math.round(1920 - x1 + 10)) + 'px';
-      if (side === 'left') { s.minWidth = '0'; s.maxWidth = Math.min(1080, Math.round(x1 - x0 - 240)) + 'px'; }   // clear of the clock
+      if (side === 'left') { s.minWidth = '0'; s.maxWidth = Math.min(1080, Math.round(x1 - x0 - 40)) + 'px'; }   // the clock is on the other side
     }
   }
   function reserveFoot() {
@@ -696,7 +699,9 @@
       if (cols.length && !cols.some(c => r.right > c.left && r.left < c.right)) return 0;
       return r.height / (stageScale || 1);
     };
-    stage.style.setProperty('--foot-space', Math.round(Math.max(h(nextBox), h($('#clock')), 40) + 18) + 'px');
+    // nothing under the words (layout 1, or the Next box on the other side): they run down to the clock's line
+    const under = Math.max(h(nextBox), h($('#clock')));
+    stage.style.setProperty('--foot-space', (under ? Math.round(under + 18) : 0) + 'px');
   }
 
   function leadHtml(it) {
@@ -790,10 +795,8 @@
         return `<div class="col ${colClass}"><div class="panel"><h1 class="s-title">${esc(title)}</h1><div class="s-rule"></div><div class="s-prose scroller">${p.text.split(/\n+/).map(t => `<p>${esc(t)}</p>`).join('')}</div>${meaningHtml(p)}${pageNote}</div></div>`;
       case 'lyrics': {
         const meaning = meaningHtml(p);
-        const words = `<div class="panel"><h1 class="s-title">${esc(title)}</h1>${leadHtml(it)}<div class="s-rule"></div><div class="s-lyrics scroller">${p.lines.map(l => `<div>${esc(l)}</div>`).join('')}</div>${pageNote}</div>`;
-        // the meaning has its own box under the words: clearly the second thing to read
-        return meaning ? `<div class="col ${colClass} stacked">${words}<div class="panel mean-box"><div class="s-mlabel" style="--km:1">Meaning</div>${meaning}</div></div>`
-          : `<div class="col ${colClass}">${words}</div>`;
+        // the meaning sits under the words, in the same box (in layouts 2 and 3 it has its own box: see duoHtml)
+        return `<div class="col ${colClass}"><div class="panel"><h1 class="s-title">${esc(title)}</h1>${leadHtml(it)}<div class="s-rule"></div><div class="s-lyrics scroller">${p.lines.map(l => `<div>${esc(l)}</div>`).join('')}</div>${meaning}${pageNote}</div></div>`;
       }
     }
     return '';
@@ -1431,6 +1434,58 @@
     if (img.complete && img.naturalWidth) go(); else img.onload = go;
   }
   // area: null (the usual framed photo beside the words) or where Swami goes in a bhajan layout.
+  // Swami's photo in the bhajan layouts.
+  // Automatic: photos/focus.json says where Swami's face is in each photo and how tall it is. The photo fills Swami's
+  // area (layout 3: the window's height, and the frame closes in around the photo), zoomed so his face is a steady size
+  // (never blown up more than 1.5×), with his face a third of the way down and his hair in view.
+  // By hand (control page → Live → Swami's photo → Adjust): zoom (100% = fills the area) and the point of the photo to
+  // put in the middle. Kept per photo, for every layout, on every laptop.
+  let photoNow = null;   // what the control page's Adjust shows: { file, manual, z, x, y }
+  function photoFit(nw, nh, area, file) {
+    const W = area.w, H = area.h, base = area.framed ? H / nh : Math.max(W / nw, H / nh);
+    const man = (state.settings.photoFrames || {})[file];
+    let k, cx, cy, ty;
+    if (man) {
+      k = base * Math.max(0.5, Math.min(3, (+man.z || 100) / 100)); cx = (+man.x || 50) / 100; cy = (+man.y || 40) / 100; ty = H / 2;
+    } else {
+      const f = photoFocus[file];
+      if (f && f.length >= 3 && f[2] > 0) {
+        const want = (area.framed ? 0.28 : 0.17) * H / (f[2] / 100 * nh);   // the face at a steady size
+        k = Math.max(base, Math.min(want, Math.max(base, 1.5)));
+        ty = Math.max(H * 0.36, f[2] / 100 * nh * k);                       // room above for his hair
+      } else { k = base; ty = H * 0.36; }
+      cx = (f ? f[0] : 50) / 100; cy = (f ? f[1] : 30) / 100;
+    }
+    const w = nw * k, h = nh * k;
+    const pos = (size, room, c, at) => size <= room ? (room - size) / 2 : Math.min(0, Math.max(room - size, at - c * size));
+    const l = pos(w, W, cx, W / 2), t = pos(h, H, cy, ty);
+    // the same framing in the Adjust sliders' terms: zoom against "fills the area", and the photo's point in the middle
+    const z = Math.round(k / base * 100), x = Math.round(Math.max(0, Math.min(1, (W / 2 - l) / w)) * 100), y = Math.round(Math.max(0, Math.min(1, (H / 2 - t) / h)) * 100);
+    return { w, h, l, t, z, x, y, manual: !!man };
+  }
+  function framePhoto(box, img, area, file) {
+    const go = () => {
+      const nw = img.naturalWidth, nh = img.naturalHeight; if (!nw) return;
+      const W = area.w, H = area.h, f = photoFit(nw, nh, area, file);
+      let { w, h, l, t } = f;
+      photoNow = { file, manual: f.manual, z: f.z, x: f.x, y: f.y };
+      if (area.framed) {   // the window closes in around the photo
+        const bw = Math.min(w, W), bh = Math.min(h, H), bx = area.x + Math.max(0, l), by = area.y + Math.max(0, t);
+        Object.assign(box.style, { left: bx + 'px', top: by + 'px', width: bw + 'px', height: bh + 'px' });
+        l = Math.min(0, l); t = Math.min(0, t);
+        img.style.maskImage = img.style.webkitMaskImage = '';
+      } else {
+        // soft edges on the photo's own sides wherever it stops short of the area's edge (only when zoomed out by hand)
+        const fade = (dir, on) => `linear-gradient(${dir}, ${on ? 'transparent, #000 9%, #000 91%, transparent' : '#000, #000'})`;
+        const gx = w < W - 1, gy = h < H - 1;
+        img.style.maskImage = img.style.webkitMaskImage = gx || gy ? `${fade('to right', gx)}, ${fade('to bottom', gy)}` : '';
+        img.style.maskComposite = 'intersect'; img.style.webkitMaskComposite = 'source-in';
+      }
+      Object.assign(img.style, { width: w + 'px', height: h + 'px', left: l + 'px', top: t + 'px' });
+      broadcastStatus();
+    };
+    img.onload = go; if (img.complete) go();
+  }
   function renderPhoto(p, area, videoShowing) {
     const box = $('#photo'), img = box.querySelector('img');
     let file = photoFor(p);
@@ -1440,11 +1495,12 @@
     box.classList.toggle('on', show);
     stage.classList.toggle('ph-right', (videoSettings().videoSide || 'left') === 'right');
     box.classList.remove('fill', 'edge-l', 'edge-r', 'edge-both', 'framed');
+    if (!(show && area)) photoNow = null;
     if (show && area) {
       loadFocus();
       box.classList.add('fill', area.framed ? 'framed' : 'edge-' + area.edge);
       Object.assign(box.style, { left: area.x + 'px', top: area.y + 'px', width: area.w + 'px', height: area.h + 'px', right: 'auto', transform: 'none' });
-      coverImg(img, area.w, area.h, file);
+      framePhoto(box, img, area, file);
     } else {
       for (const k of ['left', 'top', 'width', 'height', 'right', 'transform']) box.style[k] = '';
       img.removeAttribute('style'); img.onload = null;
@@ -1572,7 +1628,7 @@
   });
 
   /* settings changed from the control page */
-  const SETTING_KEYS = Object.keys(DEFAULT_SETTINGS).filter(k => k !== 'saiUrl' && k !== 'layouts');
+  const SETTING_KEYS = Object.keys(DEFAULT_SETTINGS).filter(k => k !== 'saiUrl' && k !== 'layouts' && k !== 'photoFrames');
   function cleanSettings(v) {
     const out = {};
     for (const k of SETTING_KEYS) {
@@ -1725,7 +1781,7 @@
       currentDesign: pages[cur] ? designIdFor(pages[cur]) : state.settings.template,
       live: live ? { id: live.id, title: live.title } : null, liveQueue: liveQueue.map(q => ({ id: q.id, title: q.title, singer: q.singer || '', pitch: q.pitch || '' })),
       photo: { ...cleanPhoto(state.photo), pins: undefined, current: photoFor(pages[cur]) || '',
-               pinned: !!(pages[cur] && ((state.photo && state.photo.pins) || {})[entryKeyOf(pages[cur].en)]) },
+               pinned: !!(pages[cur] && ((state.photo && state.photo.pins) || {})[entryKeyOf(pages[cur].en)]), frame: photoNow },
       arrangeKeys: arranging ? movables().map(([k]) => ({ key: k, label: ARRANGE_LABEL[k] })) : [], selKey,
       arrangeSel: arranging && selKey ? placeOf(selKey) : null,
       relay: !!RELAY, hasPin: !!lsGet(LS.pin, ''), saveNote: lastSaveNote,
@@ -1789,6 +1845,14 @@
         applyLayout(); saveArrange(); break;
       case 'arrangeSlide': if (arranging) { go(cur + (m.dir > 0 ? 1 : -1)); applyLayout(); } break;
       case 'photo': await setPhoto(m); break;
+      case 'photoFrame': {   // framing one photo by hand (frame: { z, x, y }), or back to automatic (frame: null)
+        const fr = state.settings.photoFrames = { ...(state.settings.photoFrames || {}) };
+        const file = String(m.file || ''); if (!file) break;
+        if (m.frame) fr[file] = { z: Math.max(50, Math.min(300, +m.frame.z || 100)), x: Math.max(0, Math.min(100, +m.frame.x || 0)), y: Math.max(0, Math.min(100, +m.frame.y || 0)) };
+        else delete fr[file];
+        render(); if (m.save) saveState(true);
+        break;
+      }
       case 'designRanges': await setDesignRanges(m); break;
       case 'liveSong': projectSong(m.song); break;
       case 'liveEnd': endLive(); break;
