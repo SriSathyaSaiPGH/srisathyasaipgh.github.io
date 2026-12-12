@@ -426,9 +426,6 @@
                   <option value="off">No slides</option>
                 </select>
               </label>
-              <label>Side
-                <select name="videoSide"><option value="left">Left</option><option value="right">Right</option></select>
-              </label>
             </div>
             <p class="note" style="margin:0">Framing shows live on a bhajan slide:</p>
             <label class="range">Width <span data-v="videoWidth"></span><input type="range" name="videoWidth" min="30" max="60" step="1"></label>
@@ -443,15 +440,13 @@
           <div class="stack">
             <label>Layout
               <select name="bhajanLayout">
-                <option value="A">Words with the video beside them</option>
-                <option value="B1">Words and meaning side by side, video faded behind</option>
-                <option value="B2">Words and meaning, video between them</option>
-                <option value="B3">Words and meaning together, video on the outer side</option>
+                <option value="L1">1 · Swami on one side, the words with the meaning under them</option>
+                <option value="L2">2 · Swami in the middle, the words and the meaning either side</option>
+                <option value="L3">3 · Swami in a window above the meaning, the words beside them</option>
               </select>
             </label>
-            <label data-lay="B">Which way round
-              <select name="lyricsSide"><option value="left">Words on the left, meaning on the right</option><option value="right">Meaning on the left, words on the right</option></select>
-            </label>
+            <label class="check"><input type="checkbox" name="layoutFlip"> <span>Flip sides: the words go to the other side, and everything on that side swaps over (all slides)</span></label>
+            <label class="check" data-lay="L3"><input type="checkbox" name="windowFade"> <span>Faded copy of the video (or photo) behind everything</span></label>
             <div class="lay-preview" id="lay-preview" aria-hidden="true"></div>
             <p class="note" id="lay-note" style="margin:0"></p>
           </div>
@@ -613,7 +608,7 @@
       <p class="note">You can also drag items directly on the slides, and scroll over an item to resize it.</p>
     </section>
   </div>
-  <p class="note" style="text-align:center;margin-top:18px">Slides version 2026.12.12-49</p>
+  <p class="note" style="text-align:center;margin-top:18px">Slides version 2026.12.12-51</p>
 </main>
 
 <div class="mini" id="mini" hidden>
@@ -689,7 +684,7 @@
   </form>
 </dialog>
 
-<script src="config.js?v=2026.12.12-49"></script>
+<script src="config.js?v=2026.12.12-51"></script>
 <script>
 (() => {
   'use strict';
@@ -700,7 +695,7 @@
   const chan = 'BroadcastChannel' in window ? new BroadcastChannel('bhajan-slides') : null;
   const getPin = () => { try { return JSON.parse(localStorage.getItem('bs.pin.v1') || '""'); } catch { return ''; } };
 
-  const VERSION = '2026.12.12-49';
+  const VERSION = '2026.12.12-51';
   const presenters = new Map();
   let status = null;
   let tkDirty = false, bannerDirty = false, tsDirty = false, deckDirty = false, sfDirty = false;
@@ -797,8 +792,8 @@
     if (!deckDirty) $('#deck-url').value = status.saiUrl || '';
     $('#deck-name').textContent = status.deck ? [status.deck.name, status.deck.date].filter(Boolean).join(', ') : '';
     renderList(); renderArrange(); renderEditList(); renderAarthi();
-    $('#layout-now').hidden = status.layout !== 'A-no-meaning';
-    $('#layout-now').textContent = 'This one has no meaning, so it shows the words with the video beside them.';
+    $('#layout-now').hidden = status.layout !== 'L2-no-meaning';
+    $('#layout-now').textContent = 'This one has no meaning, so it uses layout 1.';
     const needPin = status.relay && (!status.hasPin || /PIN/.test(status.saveNote || ''));
     $('#share-card').hidden = !needPin;
     $('#share-note').textContent = status.saveNote || 'Changes made here are saved on this laptop. Enter the editing PIN once to share them with every laptop.';
@@ -871,7 +866,7 @@
     const a = status.aarthi || {};
     // shows for the Aarthi, and for any full-screen video slide while it is on screen
     const autos = a.autos || [];
-    $('#aarthi-card').hidden = !a.here && !autos.length;
+    $('#aarthi-card').hidden = !a.here && !autos.length && !a.noAnchor;
     if ($('#aarthi-card').hidden) return;
     $('#aarthi-h').textContent = a.here && a.title ? a.title : 'Full-screen videos';
     const goSig = a.here ? '' : JSON.stringify(autos);
@@ -879,9 +874,10 @@
       $('#auto-go').dataset.sig = goSig;
       $('#auto-go').innerHTML = a.here ? '' : autos.map(v => `<button class="primary" data-go="${v.slide}">Go to ${esc(v.name === 'Aarthi' ? 'the Aarthi' : v.name)}</button>`).join('');
     }
-    const words = { playing: 'Playing on the slides.', paused: 'Paused.', ended: 'Finished.', loading: 'Starting…', error: 'The video couldn’t be played. Check its YouTube link (Settings → Videos in every deck, or the slide’s Edit box).', idle: 'Ready.' };
-    $('#aarthi-state').textContent = a.here ? (words[a.state] || '') + (a.muted && a.wantSound ? ' The browser started it without sound: press “Turn the sound on”, or click once on the slides.' : a.muted ? ' No sound.' : ' With sound.')
-      : 'It plays by itself when its slide comes up.';
+    const words = { playing: 'Playing on the slides.', paused: 'Paused.', ended: 'Finished.', loading: 'Starting…', error: 'The video couldn’t be played' + (a.err ? ': ' + a.err + '.' : '.') + ' Check its YouTube link (Settings → Videos in every deck, or the slide’s Edit box).', idle: 'Ready.' };
+    $('#aarthi-state').textContent = a.here ? (words[a.state] || '') + (a.state === 'error' ? '' : a.muted && a.wantSound ? ' The browser started it without sound: press “Turn the sound on”, or click once on the slides.' : a.muted ? ' No sound.' : ' With sound.')
+      : (autos.length ? 'It plays by itself when its slide comes up.' : '')
+        + (a.noAnchor ? ' This deck has no “Om Jai Jagadeesha Hare” slide, so the Aarthi video wasn’t added. Add it with “Add a full-screen video” in the Edit tab.' : '');
     $('#aarthi-toggle').hidden = !a.here; $('#aarthi-toggle').textContent = a.state === 'playing' ? 'Pause' : 'Play';
     document.querySelector('[data-aarthi="restart"]').hidden = !a.here;
     $('#aarthi-sound').hidden = !a.here; $('#aarthi-sound').textContent = a.muted ? 'Turn the sound on' : 'Turn the sound off';
@@ -891,24 +887,25 @@
 
   /* ---------- Settings: picture of the bhajan layout ---------- */
   // Same measurements as the slides (in stage pixels, 1920 × 1080), drawn at one eighth size.
-  function layoutBoxes(L, wordsLeft, vRight) {
-    const M = 38, G = 28;
-    if (L === 'B1') { const lw = 1080, mw = 1920 - 2 * M - G - lw; return wordsLeft ? { w: [M, lw], m: [M + lw + G, mw], v: [0, 1920] } : { m: [M, mw], w: [M + mw + G, lw], v: [0, 1920] }; }
-    if (L === 'B2') { const hw = 440, lw = 940, mw = 1920 - 2 * M - hw - lw; return wordsLeft ? { w: [M, lw], v: [M + lw, hw], m: [M + lw + hw, mw] } : { m: [M, mw], v: [M + mw, hw], w: [M + mw + hw, lw] }; }
-    if (L === 'B3') { const hw = 540, lw = 900, mw = 1920 - hw - M - G - lw, x0 = vRight ? M : hw; const g = { v: vRight ? [1920 - hw, hw] : [0, hw] };
-      if (wordsLeft) { g.w = [x0, lw]; g.m = [x0 + lw + G, mw]; } else { g.m = [x0, mw]; g.w = [x0 + mw + G, lw]; } return g; }
+  function layoutBoxes(L, flip) {
+    const mir = r => r && (flip ? [1920 - r[0] - r[1], r[1]] : r);
     const vw = Math.round(Math.max(25, Math.min(70, +sf.videoWidth.value || 45)) * 19.2);
-    return vRight ? { w: [38, 1872 - vw * 0.88], v: [1920 - vw, vw] } : { v: [0, vw], w: [vw * 0.88 + 10, 1872 - vw * 0.88] };
+    if (L === 'L2') return { w: mir([38, 860]), v: mir([898, 520]), m: mir([1418, 464]) };
+    if (L === 'L3') return { w: mir([38, 1062]), win: mir([1130, 752]), m: mir([1130, 752]), fade: sf.windowFade.checked };
+    return { v: mir([0, vw]), w: mir([vw * 0.88 + 10, 1872 - vw * 0.88]), stack: true };
   }
   function drawLayout() {
-    const L = sf.bhajanLayout.value || 'A';
-    const b = layoutBoxes(L, sf.lyricsSide.value !== 'right', sf.videoSide.value === 'right');
-    const box = (cls, r, text, full) => r ? `<div class="${cls}" style="left:${r[0] / 8}px;width:${r[1] / 8}px;top:${full ? 0 : 10}px;bottom:${full ? 0 : 18}px">${text}</div>` : '';
-    $('#lay-preview').innerHTML = box('v', b.v, L === 'B1' ? '' : 'video or<br>photo', true) + box('w', b.w, 'Words') + box('m', b.m, 'Meaning');
-    sf.querySelector('[data-lay="B"]').hidden = L === 'A';
-    $('#lay-note').textContent = L === 'A' ? 'The video side is set under Darshan video.'
-      : (L === 'B1' ? 'Swami’s photo isn’t shown with this layout. ' : 'When the video is off, the space stays free for Swami’s photo. ')
-        + (L === 'B3' ? 'The video side is set under Darshan video. ' : '') + 'Bhajans without a meaning use the first layout.';
+    const L = sf.bhajanLayout.value || 'L1', b = layoutBoxes(L, sf.layoutFlip.checked);
+    const box = (cls, r, text, top, bottom) => r ? `<div class="${cls}" style="left:${r[0] / 8}px;width:${r[1] / 8}px;top:${top}px;bottom:${bottom}px">${text}</div>` : '';
+    let html = b.fade ? '<div class="v" style="left:0;right:0;top:0;bottom:0;opacity:.45"></div>' : '';
+    if (L === 'L3') html += box('v', b.win, 'Swami', 10, 70) + box('w', b.w, 'Words', 10, 18) + box('m', b.m, 'Meaning', 71, 18);
+    else if (b.stack) html += box('v', b.v, 'Swami', 0, 0) + box('w', b.w, 'Words', 10, 52) + box('m', b.w, 'Meaning', 87, 18);
+    else html += box('v', b.v, 'Swami', 0, 0) + box('w', b.w, 'Words', 10, 18) + box('m', b.m, 'Meaning', 10, 18);
+    $('#lay-preview').innerHTML = html;
+    sf.querySelector('[data-lay="L3"]').hidden = L !== 'L3';
+    $('#lay-note').textContent = (L === 'L1' ? 'The Next box sits on Swami’s side, so the words get the room. '
+      : L === 'L2' ? 'Bhajans without a meaning use layout 1. ' : 'Swami’s window is a little smaller on bhajans with a meaning. ')
+      + 'When the darshan video is off, Swami’s photo takes its place. Zoom and focus under Darshan video keep him in view.';
   }
   $('#sf').addEventListener('input', drawLayout); $('#sf').addEventListener('change', drawLayout);
 
@@ -1070,7 +1067,7 @@
   });
 
   const sf = $('#sf');
-  const VIDEO_KEYS = ['videoSide', 'videoWidth', 'videoZoom', 'videoFocusX', 'videoFocusY', 'videoFeather'];
+  const VIDEO_KEYS = ['videoWidth', 'videoZoom', 'videoFocusX', 'videoFocusY', 'videoFeather'];
   let previewing = false, lastTplSig = '';
   function fillSettings(s, tpls) {
     if (!s) return;

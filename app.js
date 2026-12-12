@@ -29,15 +29,17 @@
     nextMode: 'two',    // Next box: 'two' (Next + After that), 'one' (Next only), 'off'
     nextPos: 'words',   // Next box: 'words' (bottom corner under the bhajan words) or 'other' (the other bottom corner)
     layouts: {},        // per design: positions/sizes people dragged in "Arrange" mode
-    videoSide: 'left',
+    videoSide: 'left',  // follows "Flip sides" (Settings → Bhajan layout): Swami's side for every slide
     videoWidth: 45,     // % of the slide width
     videoZoom: 130,     // %
     videoFocusX: 50,    // % across the video to centre on
     videoFocusY: 40,    // % down the video to centre on
     videoFeather: 35,   // % of the video area that fades into the slide
-    bhajanLayout: 'A',  // A: words + video side by side; B1: words + meaning, video faded behind;
-                        // B2: words + meaning with the video between; B3: words + meaning together, video on the outer side
-    lyricsSide: 'left', // in the B layouts: 'left' = words left, meaning right; 'right' = the other way round
+    bhajanLayout: 'L1', // L1: Swami on one side, the words with their meaning under them on the other;
+                        // L2: Swami in the middle, words on one side, meaning on the other;
+                        // L3: Swami in a framed window above the meaning, words beside them (faded video behind)
+    layoutFlip: false,  // mirror the layout: words on the other side (Swami's video/photo moves across too)
+    windowFade: true,   // layout 3: a faded copy of the video (or photo) behind everything
     aarthiVideo: 'https://www.youtube.com/watch?v=NmNJ6hrbo-I',   // the Aarthi: a full-screen video slide added right after
                         // the "Om Jai Jagadeesha Hare" slide in every deck, whose words are then hidden (empty = keep the words)
     aarthiOn: true,
@@ -159,6 +161,9 @@
   }
   function mergeState(s) {
     const settings = { ...DEFAULT_SETTINGS, ...(s.settings || {}) };
+    if (!['L1', 'L2', 'L3'].includes(settings.bhajanLayout)) settings.bhajanLayout = 'L1';   // older layouts: the first one
+    if (!s.settings || !('layoutFlip' in s.settings)) settings.layoutFlip = settings.videoSide === 'right';   // keep an old "video on the right"
+    settings.videoSide = settings.layoutFlip ? 'right' : 'left';
     const decks = s.decks && typeof s.decks === 'object' ? s.decks : {};
     // older saves kept one set of changes for everything: attach them to the deck that was in use
     if (!s.decks && (s.custom || s.hide || s.unhide || s.edits)) decks[deckKey(settings.saiUrl)] = cleanDeckData(s);
@@ -354,7 +359,7 @@
   // Videos in every deck (Settings → Videos in every deck): the Aarthi right after "Om Jai Jagadeesha Hare", and
   // Sai Gayatri right after the Announcements slide, in place of the Silence slide that follows it. The slide each
   // one stands in for is hidden; it can be shown again in the Edit tab.
-  const AARTHI_TITLE = /\bja[iy]\s*jagad(?:ee|i|e)?sh/;
+  const AARTHI_TITLE = /\bja[iy]a?\s*jaga?d(?:ee|i|e)?e?sh/;   // Om Jai / Jaya / Jay Jagadeesha / Jagadisha / Jagdish Hare
   const plainTitle = t => String(t || '').toLowerCase().replace(/[^a-z]+/g, ' ').trim();
   function autoClip(urlKey, onKey) { const s = state.settings; return s[onKey] !== false && s[urlKey] ? (player.parse(s[urlKey])[0] || null) : null; }
   function aarthiClip() { return autoClip('aarthiVideo', 'aarthiOn'); }
@@ -634,20 +639,17 @@
     const wantVideo = videoWanted(p);
     const vs = videoSettings();
     let colClass = 'center';
-    const duo = duoFor(p);   // words and meaning side by side (layouts B1, B2, B3)
+    const lay = bhajanLayout(p);   // bhajan slides: Settings → Bhajan layout (1, 2 or 3)
+    const duo = lay && lay.L !== 'L1' ? lay : null;
     // keep the last geometry while the video fades out, so it doesn't jump
-    const setGeom = g => { stage.classList.remove('vs-left', 'vs-right', 'vs-big', 'vs-bg', 'vs-hole', 'hole-l', 'hole-r', 'hole-m'); stage.classList.add(...g.split(' ')); };
+    const setGeom = g => { stage.classList.remove('vs-left', 'vs-right', 'vs-big', 'vs-bg', 'vs-hole', 'vs-win', 'hole-l', 'hole-r', 'hole-m'); stage.classList.add(...g.split(' ')); };
     stage.classList.toggle('duo', !!duo);
-    stage.classList.toggle('ph-hole', !!(duo && duo.hole));
-    stage.classList.toggle('ph-none', !!(duo && !duo.hole));
-    if (duo && duo.hole) {
-      stage.style.setProperty('--hx', duo.hole[0] + 'px'); stage.style.setProperty('--hw', duo.hole[1] + 'px');
-      stage.style.setProperty('--phx', Math.round(duo.hole[0] + duo.hole[1] / 2) + 'px');
-    }
+    if (duo && duo.hole) { stage.style.setProperty('--hx', duo.hole[0] + 'px'); stage.style.setProperty('--hw', duo.hole[1] + 'px'); }
     if (p.kind === 'darshan') setGeom('vs-big');
-    else if (duo) { if (wantVideo) setGeom(duo.hole ? 'vs-hole ' + duo.holeEdge : 'vs-bg'); }
+    else if (duo) { if (wantVideo) setGeom(duo.hole ? 'vs-hole hole-m' : 'vs-win'); }
     else if (wantVideo) { setGeom(vs.videoSide === 'right' ? 'vs-right' : 'vs-left'); colClass = vs.videoSide === 'right' ? 'left' : 'right'; }
     else if (photoVisible(p)) colClass = vs.videoSide === 'right' ? 'left' : 'right';   // make room for Swami's photo
+    if (lay && colClass !== 'center') colClass += ' l1';   // layout 1: the Next box goes on Swami's side
     stage.classList.toggle('video-on', p.kind === 'darshan' || wantVideo);
     stage.classList.toggle('is-aarthi', p.kind === 'fsvideo');
     aarthi.onSlide(p.kind === 'fsvideo' ? p.clip : null, !!p.sound);
@@ -656,10 +658,11 @@
     layoutVideo();
     player.setActive(wantVideo);
 
-    renderPhoto(p);
     slideEl.innerHTML = duo ? duoHtml(p, duo) : slideHtml(p, colClass);
+    placeSwami(p, lay, wantVideo);
     renderNext(p);
     placeNext();
+    clearTimeout(keepTimer); keepTimer = setTimeout(() => player.keepPlaying(), 700);
     applyLayout();
     reserveFoot();
     fitText();
@@ -674,9 +677,10 @@
     if (!col || col.classList.contains('full')) return;
     const x0 = col.offsetLeft, x1 = x0 + col.offsetWidth;
     const side = x1 - x0 > 1400 ? 'middle' : (x0 + x1) / 2 < 960 ? 'left' : 'right';
-    if (state.settings.nextPos === 'other' && side === 'right') {          // words on the right: bottom left, above the clock
+    const other = state.settings.nextPos === 'other' || col.classList.contains('l1');   // layout 1: always on Swami's side
+    if (other && side === 'right') {          // words on the right: bottom left, above the clock
       s.right = 'auto'; s.left = '40px'; s.bottom = 'calc(var(--foot, 40px) + 86px)'; s.minWidth = '0'; s.maxWidth = Math.max(380, x0 - 70) + 'px';
-    } else if (state.settings.nextPos === 'other' && side === 'left') {    // words on the left: bottom right
+    } else if (other && side === 'left') {    // words on the left: bottom right
       s.minWidth = '0'; s.maxWidth = Math.max(380, 1920 - x1 - 80) + 'px';
     } else {                                                                 // under the words, lined up with their right edge
       s.right = Math.max(38, Math.round(1920 - x1 + 10)) + 'px';
@@ -706,34 +710,57 @@
   function meaningText(p) { return String((p.en.item ? p.en.item.meaning : (p.en.custom && p.en.custom.meaning)) || '').trim(); }
   // Layouts B1–B3: words and meaning in two columns. Bhajans without a meaning keep layout A.
   // Returns where the words, the meaning and the free space (for the video or Swami's photo) go, in stage pixels.
-  function duoFor(p) {
-    const s = state.settings, L = s.bhajanLayout || 'A';
-    if (!p || L === 'A' || p.kind !== 'lyrics' || !s.showMeaning) return null;
-    const m = meaningText(p); if (!m) return null;
-    const M = 38, G = 28, wordsLeft = s.lyricsSide !== 'right', vRight = (videoSettings().videoSide || 'left') === 'right';
-    if (L === 'B1') {            // video faded behind both columns
-      const lw = 1080, mw = 1920 - 2 * M - G - lw;
-      return wordsLeft ? { L, m, lyr: [M, lw], mean: [M + lw + G, mw], hole: null } : { L, m, mean: [M, mw], lyr: [M + mw + G, lw], hole: null };
-    }
-    if (L === 'B2') {            // free space (video or photo) between words and meaning
-      const hw = 440, lw = 940, mw = 1920 - 2 * M - hw - lw;
-      return wordsLeft ? { L, m, lyr: [M, lw], hole: [M + lw, hw], mean: [M + lw + hw, mw], holeEdge: 'hole-m' }
-                       : { L, m, mean: [M, mw], hole: [M + mw, hw], lyr: [M + mw + hw, lw], holeEdge: 'hole-m' };
-    }
-    // B3: free space on the outer side (the Video side setting), words and meaning next to each other
-    const hw = 540, lw = 900, mw = 1920 - hw - M - G - lw;
-    const x0 = vRight ? M : hw;
-    const g = { L, m, hole: vRight ? [1920 - hw, hw] : [0, hw], holeEdge: vRight ? 'hole-r' : 'hole-l' };
-    if (wordsLeft) { g.lyr = [x0, lw]; g.mean = [x0 + lw + G, mw]; } else { g.mean = [x0, mw]; g.lyr = [x0 + mw + G, lw]; }
-    return g;
+  // The three bhajan layouts. Each keeps Swami (darshan video, or his photo when the video is off) in a steady place.
+  //   L1: Swami's column on one side; the words, with the meaning in its own box under them, on the other.
+  //   L2: words on one side, Swami in the middle, the meaning on the other side.
+  //   L3: words on one side; on the other, Swami in a framed window with the meaning under it; optionally a faded
+  //       copy of the video (or photo) behind everything.
+  // "Flip sides" mirrors all three. Layout 2 without a meaning falls back to layout 1.
+  function bhajanLayout(p) {
+    if (!p || p.kind !== 'lyrics') return null;
+    const s = state.settings, L = ['L1', 'L2', 'L3'].includes(s.bhajanLayout) ? s.bhajanLayout : 'L1';
+    const m = s.showMeaning ? meaningText(p) : '';
+    const mir = ([x, w]) => s.layoutFlip ? [1920 - x - w, w] : [x, w];
+    if (L === 'L2' && m) return { L, m, lyr: mir([38, 860]), hole: mir([898, 520]), mean: mir([1418, 464]) };
+    if (L === 'L3') return { L, m, lyr: mir([38, 1062]), side: mir([1130, 752]) };
+    return { L: 'L1', m, wanted: L };
   }
   function duoHtml(p, d) {
     const it = p.en.item, c = p.en.custom;
     const title = it ? it.title : (c.title || '');
     const pageNote = p.pageCount > 1 ? `<div class="s-page">${p.pageNo} of ${p.pageCount}</div>` : '';
     const at = ([x, w]) => `style="left:${x}px;width:${w}px"`;
-    return `<div class="col duo-lyr" ${at(d.lyr)}><div class="panel"><h1 class="s-title">${esc(title)}</h1>${leadHtml(it)}<div class="s-rule"></div><div class="s-lyrics scroller">${p.lines.map(l => `<div>${esc(l)}</div>`).join('')}</div>${pageNote}</div></div>`
-      + `<div class="col duo-mean" ${at(d.mean)}><div class="panel"><div class="s-mlabel">Meaning</div><div class="s-rule"></div><div class="s-mtext">${esc(d.m)}</div></div></div>`;
+    const words = `<div class="col duo-lyr" ${at(d.lyr)}><div class="panel"><h1 class="s-title">${esc(title)}</h1>${leadHtml(it)}<div class="s-rule"></div><div class="s-lyrics scroller">${p.lines.map(l => `<div>${esc(l)}</div>`).join('')}</div>${pageNote}</div></div>`;
+    const mean = d.m ? `<div class="col duo-mean" ${at(d.mean || d.side)}><div class="panel mean-box"><div class="s-mlabel" style="--km:1">Meaning</div><div class="s-mtext">${esc(d.m)}</div></div></div>` : '';
+    const side = d.side ? `<div class="col duo-side" ${at(d.side)} aria-hidden="true"></div>` : '';
+    return side + words + mean;
+  }
+  // Put Swami in his place for this slide: the video's window (layout 3), his photo when the video is off (soft edges in
+  // layouts 1 and 2, framed in layout 3), and the faded copy behind everything (layout 3).
+  function placeSwami(p, lay, wantVideo) {
+    const s = state.settings, vs = videoSettings();
+    let area = null, fade = false;
+    if (lay && lay.L === 'L3') {
+      const side = slideEl.querySelector('.duo-side');
+      const t0 = side.offsetTop, H = side.offsetHeight, wh = lay.m ? Math.min(440, Math.round(H * 0.55)) : H;
+      stage.style.setProperty('--wx', lay.side[0] + 'px'); stage.style.setProperty('--wy', t0 + 'px');
+      stage.style.setProperty('--ww', lay.side[1] + 'px'); stage.style.setProperty('--wh', wh + 'px');
+      const mc = slideEl.querySelector('.duo-mean'); if (mc) mc.style.top = (t0 + wh + 24) + 'px';
+      area = { x: lay.side[0], y: t0, w: lay.side[1], h: wh, framed: true };
+      fade = s.windowFade !== false;
+    } else if (lay && lay.L === 'L2') {
+      area = { x: lay.hole[0], y: 0, w: lay.hole[1], h: 1080, edge: 'both' };
+    } else if (lay) {
+      const vw = parseFloat(getComputedStyle(stage).getPropertyValue('--vw')) || 864;
+      area = vs.videoSide === 'right' ? { x: 1920 - vw, y: 0, w: vw, h: 1080, edge: 'l' } : { x: 0, y: 0, w: vw, h: 1080, edge: 'r' };
+    }
+    layoutVideo();
+    renderPhoto(p, area, wantVideo);
+    // the faded copy behind (layout 3): the video when it's on, otherwise the photo
+    const fadeVideo = fade && wantVideo, fadePhoto = fade && !wantVideo && photoVisible(p);
+    stage.classList.toggle('fade-video', fadeVideo);
+    stage.classList.toggle('fade-photo', fadePhoto);
+    if (fadeVideo) player.showBg(); else player.hideBg();
   }
   function meaningHtml(p) {
     const m = meaningText(p);
@@ -763,7 +790,10 @@
         return `<div class="col ${colClass}"><div class="panel"><h1 class="s-title">${esc(title)}</h1><div class="s-rule"></div><div class="s-prose scroller">${p.text.split(/\n+/).map(t => `<p>${esc(t)}</p>`).join('')}</div>${meaningHtml(p)}${pageNote}</div></div>`;
       case 'lyrics': {
         const meaning = meaningHtml(p);
-        return `<div class="col ${colClass}"><div class="panel"><h1 class="s-title">${esc(title)}</h1>${leadHtml(it)}<div class="s-rule"></div><div class="s-lyrics scroller">${p.lines.map(l => `<div>${esc(l)}</div>`).join('')}</div>${meaning}${pageNote}</div></div>`;
+        const words = `<div class="panel"><h1 class="s-title">${esc(title)}</h1>${leadHtml(it)}<div class="s-rule"></div><div class="s-lyrics scroller">${p.lines.map(l => `<div>${esc(l)}</div>`).join('')}</div>${pageNote}</div>`;
+        // the meaning has its own box under the words: clearly the second thing to read
+        return meaning ? `<div class="col ${colClass} stacked">${words}<div class="panel mean-box"><div class="s-mlabel" style="--km:1">Meaning</div>${meaning}</div></div>`
+          : `<div class="col ${colClass}">${words}</div>`;
       }
     }
     return '';
@@ -773,10 +803,13 @@
   function fitMeaning() {
     const mcol = slideEl.querySelector('.duo-mean'); if (!mcol) return;
     const box = mcol.querySelector('.panel');
-    let km = zoom, guard = 0;
-    box.style.setProperty('--km', km);
+    const lyr = slideEl.querySelector('.duo-lyr .s-lyrics');
+    const wf = lyr ? parseFloat(getComputedStyle(lyr).fontSize) : 60;
+    // the meaning is about 72% of the words' size, so it's clearly second; never below 30px unless it can't fit
+    let km = Math.max(30, 0.72 * wf) / 42, guard = 0;
+    box.style.setProperty('--km', km.toFixed(3));
     const over = () => box.scrollHeight > box.clientHeight + 2 || box.scrollHeight > mcol.clientHeight + 2 || box.scrollWidth > box.clientWidth + 2;
-    while (over() && km > 0.45 && guard++ < 60) { km -= 0.04; box.style.setProperty('--km', km.toFixed(2)); }
+    while (over() && km > 24 / 42 && guard++ < 60) { km -= 0.02; box.style.setProperty('--km', km.toFixed(3)); }
   }
   function fitMain() {
     const col = slideEl.querySelector('.duo-lyr') || slideEl.querySelector('.col');
@@ -789,7 +822,7 @@
     const setK = v => { k = v; stage.style.setProperty('--k', v.toFixed(2)); };
     const over = () => box.scrollHeight > box.clientHeight + 2 || box.scrollHeight > col.clientHeight + 2 || col.scrollHeight > col.clientHeight + 2 || box.scrollWidth > box.clientWidth + 2;
     const wraps = () => lines.some(d => d.offsetHeight > parseFloat(getComputedStyle(d).lineHeight) * 1.5);
-    box.style.removeProperty('--mk');
+    col.style.removeProperty('--mk');
     if (sung) {
       // Sung words are shown as big as they can be: they start large and come down until the whole bhajan,
       // with its meaning, fits without any line breaking in two. They never go below the text size (A+ / A−).
@@ -801,7 +834,7 @@
     } else setK(zoom);
     // Not enough room at the text size. The meaning always stays: it gets a little smaller first (down to 80%).
     const meaning = col.querySelector('.s-meaning');
-    if (sung && meaning) { let mk = 1; while (over() && mk > 0.81) { mk -= 0.05; box.style.setProperty('--mk', mk.toFixed(2)); } }
+    if (sung && meaning) { let mk = 1; while (over() && mk > 0.81) { mk -= 0.05; col.style.setProperty('--mk', mk.toFixed(2)); } }
     // Then the words come down a little (to about three-quarters), and only then does the bhajan scroll.
     const floor = sc && scrollMode() ? (sc.classList.contains('s-lyrics') ? 0.72 : 0.6) * zoom : 0.42;
     guard = 0;
@@ -881,15 +914,21 @@
 
   /* ---------------- YouTube darshan video ---------------- */
   let videoPreview = null;   // live values while the Settings dialog is open
-  function videoSettings() { return videoPreview || state.settings; }
+  function videoSettings() {
+    const s = videoPreview || state.settings;
+    return s.videoSide === (s.layoutFlip ? 'right' : 'left') ? s : { ...s, videoSide: s.layoutFlip ? 'right' : 'left' };
+  }
   function layoutVideo() {
     const s = videoSettings();
     const vw = Math.round(Math.max(25, Math.min(70, +s.videoWidth || 45)) * 19.2);
     stage.style.setProperty('--vw', vw + 'px');
     stage.style.setProperty('--feather', Math.max(0, Math.min(70, +s.videoFeather || 0)) + '%');
     const el = $('#video-frame').firstElementChild; if (!el) return;
+    const win = stage.classList.contains('vs-win');
     const W = stage.classList.contains('vs-big') || stage.classList.contains('vs-bg') ? 1920
-      : stage.classList.contains('vs-hole') ? (parseFloat(stage.style.getPropertyValue('--hw')) || vw) : vw, H = 1080;
+      : stage.classList.contains('vs-hole') ? (parseFloat(stage.style.getPropertyValue('--hw')) || vw)
+      : win ? (parseFloat(stage.style.getPropertyValue('--ww')) || 752) : vw;
+    const H = win ? (parseFloat(stage.style.getPropertyValue('--wh')) || 440) : 1080;
     const base = Math.max(W / 16, H / 9), z = Math.max(1, (+s.videoZoom || 100) / 100);
     const w = 16 * base * z, h = 9 * base * z;
     let left = W / 2 - (+s.videoFocusX / 100) * w, top = H / 2 - (+s.videoFocusY / 100) * h;
@@ -944,12 +983,50 @@
       if (!this.yt || !c) return;
       this.yt.loadVideoById({ videoId: c.id, startSeconds: c.start || 0, endSeconds: c.end });
       this.yt.mute();
+      if (this.bgOn) this.syncBg(false);
     },
     advance() { this.idx = (this.idx + 1) % this.clips.length; this.load(); },
+    // Layout 3's faded copy: a second, silent player showing the same clip behind everything.
+    bg: null, bgReady: false, bgOn: false,
+    showBg() {
+      this.bgOn = true;
+      if (!this.clips.length) return;
+      if (!this.bg) {
+        if (!ytApiReady) return;   // made once the YouTube player code has loaded
+        const c = this.clips[this.idx % this.clips.length];
+        this.bg = new YT.Player('yt-bg', {
+          width: '1920', height: '1080', videoId: c.id,
+          playerVars: { autoplay: 1, mute: 1, controls: 0, rel: 0, playsinline: 1, iv_load_policy: 3, disablekb: 1, fs: 0, start: c.start || 0, end: c.end, origin: location.origin },
+          events: {
+            onReady: () => { this.bgReady = true; this.bg.mute(); this.syncBg(true); if (!this.bgOn) this.bg.pauseVideo(); },
+            onStateChange: ev => { if (ev.data === YT.PlayerState.ENDED && this.bgOn) this.syncBg(false); },
+          },
+        });
+        return;
+      }
+      if (this.bgReady && this.bg.getPlayerState() !== YT.PlayerState.PLAYING) this.syncBg(true);
+    },
+    hideBg() { this.bgOn = false; try { if (this.bgReady) this.bg.pauseVideo(); } catch { } },
+    syncBg(atNow) {   // same clip as the main video, at about the same moment (it's faded, so close is enough)
+      if (!this.bgReady) return;
+      const c = this.clips[this.idx % this.clips.length]; if (!c) return;
+      let t = c.start || 0;
+      if (atNow) try { t = this.yt.getCurrentTime() || t; } catch { }
+      this.bg.loadVideoById({ videoId: c.id, startSeconds: t, endSeconds: c.end }); this.bg.mute();
+    },
+    // The darshan video should always be running. If the browser has paused it (it can when the video's area
+    // changes size, for example on switching the bhajan layout), start it again.
+    keepPlaying() {
+      if (!this.ready || !this.clips.length || !this.yt || !this.yt.getPlayerState) return;
+      const st = this.yt.getPlayerState();
+      if (st === YT.PlayerState.PAUSED || st === YT.PlayerState.CUED) { this.yt.mute(); this.yt.playVideo(); }
+      if (this.bgOn && this.bgReady) { const b = this.bg.getPlayerState(); if (b === YT.PlayerState.PAUSED || b === YT.PlayerState.CUED) { this.bg.mute(); this.bg.playVideo(); } }
+    },
     stop() { try { this.yt && this.yt.stopVideo(); } catch { } },
     setActive(on) { this.active = on; },
   };
-  let ytApiReady = false, ytApiRequested = false;
+  let ytApiReady = false, ytApiRequested = false, keepTimer = null;
+  setInterval(() => player.keepPlaying(), 5000);
   function loadYouTubeApi() {
     if (ytApiRequested) return; ytApiRequested = true;
     const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s);
@@ -958,6 +1035,7 @@
     ytApiReady = true;
     if (player.clips.length && !player.yt) player.create();
     if (aarthi.clip && !aarthi.yt) aarthi.create();
+    if (player.bgOn) player.showBg();
   };
 
   /* ---------------- full-screen video slides (the Aarthi and any added in the Edit tab) ---------------- */
@@ -965,7 +1043,7 @@
   // the same video carries on, and "Start again" on the control page restarts it.
   const clipKey = c => c ? c.id + '@' + (c.start || 0) + '-' + (c.end || '') : '';
   const aarthi = {
-    yt: null, ready: false, clip: null, here: false, state: 'idle', muted: false, wantSound: false, startedFor: '', checkTimer: null,
+    yt: null, ready: false, clip: null, here: false, state: 'idle', err: '', muted: false, wantSound: false, startedFor: '', checkTimer: null,
     configure() { /* nothing to prepare: the player is made when the first video slide comes up */ },
     create() {
       if (!this.clip || this.yt) return;
@@ -984,7 +1062,15 @@
             stage.classList.toggle('aarthi-live', this.state === 'playing' || this.state === 'paused' || ev.data === S.BUFFERING && this.state !== 'loading');
             broadcastStatus();
           },
-          onError: () => { this.state = 'error'; stage.classList.remove('aarthi-live'); broadcastStatus(); toast('This video couldn’t be played. Check its YouTube link (the Aarthi link is in Settings).', true, 6000); },
+          onError: ev => {
+            // YouTube says why: tell the person in plain words, on the slides and on the control page
+            const why = { 2: 'the YouTube link isn’t a valid video address', 5: 'this browser can’t play it', 100: 'the video was removed or made private',
+              101: 'the video’s owner doesn’t allow it to be shown on other websites', 150: 'the video’s owner doesn’t allow it to be shown on other websites',
+              153: 'YouTube refused the player (no website address was sent)' }[ev && ev.data];
+            this.state = 'error'; this.err = (why || 'YouTube gave error ' + (ev && ev.data)) + ' (YouTube code ' + (ev && ev.data) + ')';
+            stage.classList.remove('aarthi-live'); broadcastStatus();
+            toast('This video couldn’t be played: ' + this.err + '.', true, 8000);
+          },
         },
       });
     },
@@ -994,14 +1080,14 @@
       if (this.here && same) { if (sound !== this.wantSound) { this.wantSound = sound; this.applySound(); } return; }
       this.wantSound = sound;
       this.here = true;
-      if (!same) { this.clip = clip; this.startedFor = ''; this.state = 'idle'; stage.classList.remove('aarthi-live'); }
+      if (!same) { this.clip = clip; this.startedFor = ''; this.state = 'idle'; this.err = ''; stage.classList.remove('aarthi-live'); }
       if (!this.yt) { if (ytApiReady) this.create(); else loadYouTubeApi(); return; }
       if (this.startedFor === clipKey(clip) && this.state === 'paused') this.resume(); else this.start();
     },
     start() {
       if (!this.clip) return;
       if (!this.ready) { this.state = 'loading'; return; }
-      this.startedFor = clipKey(this.clip); this.state = 'loading';
+      this.startedFor = clipKey(this.clip); this.state = 'loading'; this.err = '';
       if (!this.wantSound) this.silent();
       this.yt.loadVideoById({ videoId: this.clip.id, startSeconds: this.clip.start || 0, endSeconds: this.clip.end });
       this.applySound();
@@ -1327,21 +1413,52 @@
     state.photo = cleanPhoto(ph);
     render(); saveState(true);
   }
-  function renderPhoto(p) {
-    const box = $('#photo'), file = photoFor(p), show = !!file;
-    if (show) {
-      const img = box.querySelector('img'), src = 'photos/' + file;
-      if (img.getAttribute('src') !== src) img.src = src;
-    }
+  // Where Swami's face is in each photo (photos/focus.json, % across and down), so cropped photos keep him in view.
+  const photoFocus = {};
+  let focusLoaded = false;
+  function loadFocus() {
+    if (focusLoaded) return; focusLoaded = true;
+    fetch('photos/focus.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : {}).then(f => { Object.assign(photoFocus, f || {}); render(); }).catch(() => { });
+  }
+  function coverImg(img, W, H, file) {   // fill W × H with the picture, Swami's face in view
+    const go = () => {
+      const f = photoFocus[file] || [50, 30], nw = img.naturalWidth, nh = img.naturalHeight; if (!nw) return;
+      const k = Math.max(W / nw, H / nh), w = nw * k, h = nh * k;
+      let l = W / 2 - f[0] / 100 * w, t = H * 0.42 - f[1] / 100 * h;
+      l = Math.min(0, Math.max(W - w, l)); t = Math.min(0, Math.max(H - h, t));
+      Object.assign(img.style, { width: w + 'px', height: h + 'px', left: l + 'px', top: t + 'px' });
+    };
+    if (img.complete && img.naturalWidth) go(); else img.onload = go;
+  }
+  // area: null (the usual framed photo beside the words) or where Swami goes in a bhajan layout.
+  function renderPhoto(p, area, videoShowing) {
+    const box = $('#photo'), img = box.querySelector('img');
+    let file = photoFor(p);
+    if (area && videoShowing) file = '';   // in the bhajan layouts the photo stands in for the video
+    const show = !!file;
+    if (show) { const src = 'photos/' + file; if (img.getAttribute('src') !== src) img.src = src; }
     box.classList.toggle('on', show);
     stage.classList.toggle('ph-right', (videoSettings().videoSide || 'left') === 'right');
+    box.classList.remove('fill', 'edge-l', 'edge-r', 'edge-both', 'framed');
+    if (show && area) {
+      loadFocus();
+      box.classList.add('fill', area.framed ? 'framed' : 'edge-' + area.edge);
+      Object.assign(box.style, { left: area.x + 'px', top: area.y + 'px', width: area.w + 'px', height: area.h + 'px', right: 'auto', transform: 'none' });
+      coverImg(img, area.w, area.h, file);
+    } else {
+      for (const k of ['left', 'top', 'width', 'height', 'right', 'transform']) box.style[k] = '';
+      img.removeAttribute('style'); img.onload = null;
+    }
+    // layout 3's faded copy of the photo
+    const fimg = $('#fade-img'), ffile = area && area.framed ? photoFor(p) : '';
+    if (ffile) { const src = 'photos/' + ffile; if (fimg.getAttribute('src') !== src) fimg.src = src; coverImg(fimg, 1920, 1080, ffile); }
   }
 
   /* ---------------- arranging text and logos ---------------- */
   // Each design keeps its own offsets (and logo sizes), because what's underneath differs per design.
   const ARRANGE_LABEL = { photo: 'Swami’s photo', logo1: 'first logo', logo2: 'second logo', banner: 'top text', next: 'Next box', clock: 'clock',
     title: 'title slide text', lyrics: 'bhajan text', info: 'information text', card: 'short slide text',
-    duoLyrics: 'bhajan text (beside meaning)', duoMeaning: 'meaning' };
+    duoLyrics: 'bhajan text (layouts 2 and 3)', duoMeaning: 'meaning' };
   let arranging = false, selKey = null, stageScale = 1;
   function textKey(p) {
     if (!p) return null;
@@ -1465,8 +1582,8 @@
     }
     if ('maxLines' in out) out.maxLines = Math.max(4, Math.min(20, out.maxLines));
     if ('nextPos' in out) out.nextPos = out.nextPos === 'other' || out.nextPos === 'video' ? 'other' : 'words';
-    if ('bhajanLayout' in out && !['A', 'B1', 'B2', 'B3'].includes(out.bhajanLayout)) out.bhajanLayout = 'A';
-    if ('lyricsSide' in out && out.lyricsSide !== 'right') out.lyricsSide = 'left';
+    if ('bhajanLayout' in out && !['L1', 'L2', 'L3'].includes(out.bhajanLayout)) out.bhajanLayout = 'L1';
+    if ('layoutFlip' in out) out.videoSide = out.layoutFlip ? 'right' : 'left';   // one switch flips every slide
     return out;
   }
   async function applySettings(values) {
@@ -1614,10 +1731,12 @@
       relay: !!RELAY, hasPin: !!lsGet(LS.pin, ''), saveNote: lastSaveNote,
       scrollPos: (() => { const s = scroller(); return s ? { up: s.scrollTop > 4, down: s.scrollTop + s.clientHeight < s.scrollHeight - 4 } : null; })(),
       edList: editorList(), deckDate: model && model.date ? model.date : '',
-      aarthi: { here: aarthi.here, state: aarthi.state, muted: aarthi.muted, wantSound: aarthi.wantSound,
+      aarthi: { here: aarthi.here, state: aarthi.state, err: aarthi.err, muted: aarthi.muted, wantSound: aarthi.wantSound,
+        // the Aarthi is switched on but this deck has no "Om Jai Jagadeesha Hare" slide to put it after
+        noAnchor: !!(model && aarthiClip() && !pages.some(p => p.en.aarthi && p.en.custom.autoName === 'Aarthi')),
         autos: ['Aarthi', 'Sai Gayatri'].map(name => ({ name, slide: pages.findIndex(p => p.en.aarthi && p.en.custom.autoName === name) })).filter(v => v.slide >= 0),
         title: aarthi.here && pages[cur] && pages[cur].en.custom ? (pages[cur].en.custom.title || 'Video') : '' },
-      layout: (() => { const d = duoFor(curPage()); return d ? d.L : (curPage() && curPage().kind === 'lyrics' && (state.settings.bhajanLayout || 'A') !== 'A' ? 'A-no-meaning' : 'A'); })(),
+      layout: (() => { const l = bhajanLayout(curPage()); return !l ? '' : l.wanted === 'L2' ? 'L2-no-meaning' : l.L; })(),
     });
   }
   if (chan) chan.onmessage = async ev => {
