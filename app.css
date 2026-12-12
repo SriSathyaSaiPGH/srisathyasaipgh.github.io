@@ -475,10 +475,10 @@ body.arranging #photo.on { pointer-events: auto; }
 /* the clock moves to the side away from the words (Swami's side) */
 #stage.clock-right #clock { left: auto; right: 40px; }
 
-/* bhajans: the words box fills its column down to the Next box / clock (or near the bottom of the slide); the words
-   start at the top, and in layout 1 the meaning sits at the bottom of the same box */
-.col.top > .panel.grow { height: 100%; }
-.col.top > .panel.grow > .s-meaning { margin-top: auto; padding-top: calc(14px * var(--k)); }
+/* bhajans: the words box sits in the middle of its column and grows both ways as the bhajan gets longer (or the text
+   bigger), until it fills the column from the top down to the Next box / clock (or near the bottom); then it scrolls */
+.col.top { justify-content: center; }
+.col.duo-mean.mid { justify-content: center; }   /* layout 2: the meaning sits level with the words */
 /* bhajans: a little less padding, and "▾ more" sits over the faded last line, so one more line of words fits */
 .panel.grow { padding-top: calc(22px * var(--k) + 4px); padding-bottom: calc(20px * var(--k) + 4px); }
 .panel.grow .s-more { position: relative; margin-top: -26px; margin-bottom: 2px; padding: 3px 12px; border-radius: 99px; background: var(--box, var(--panel)); }

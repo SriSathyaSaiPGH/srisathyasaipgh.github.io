@@ -768,6 +768,7 @@
       fade = s.windowFade !== false;
     } else if (lay && lay.L === 'L2') {
       area = { x: lay.hole[0], y: 0, w: lay.hole[1], h: 1080, edge: 'both' };
+      const mc = slideEl.querySelector('.duo-mean'); if (mc) mc.classList.add('mid');
     } else if (lay) {
       const vw = parseFloat(getComputedStyle(stage).getPropertyValue('--vw')) || 864;
       area = vs.videoSide === 'right' ? { x: 1920 - vw, y: 0, w: vw, h: 1080, edge: 'l' } : { x: 0, y: 0, w: vw, h: 1080, edge: 'r' };
