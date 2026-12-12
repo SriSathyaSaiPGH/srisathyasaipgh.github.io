@@ -194,6 +194,7 @@
         <button data-cmd="larger" aria-label="Larger text">A+</button>
         <button data-cmd="reload">Reload from list</button>
       </div>
+      <p class="note" style="margin-top:6px">A− / A+ set the smallest size for the bhajan words. Each bhajan is then shown as big as it fits.</p>
       <p class="note" id="scroll-note" hidden>This bhajan scrolls: Next moves down through the words first.</p>
       <p class="note" id="design-now"></p>
     </section>
@@ -205,7 +206,11 @@
         <button data-mode="one">Next</button>
         <button data-mode="two">Next + After that</button>
       </div>
-      <p class="note">Changes the slides straight away.</p>
+      <div class="seg" id="next-pos" style="margin-top:8px">
+        <button data-pos="words">Under the words</button>
+        <button data-pos="other">Other side</button>
+      </div>
+      <p class="note">Changes the slides straight away. On the other side, the words can run down to the bottom of the slide.</p>
     </section>
 
     <section class="card">
@@ -388,6 +393,9 @@
             <label>Upcoming bhajans box
               <select name="nextMode"><option value="two">Next and After that</option><option value="one">Next only</option><option value="off">Don’t show</option></select>
             </label>
+            <label>Where the upcoming bhajans box sits
+              <select name="nextPos"><option value="words">Under the words</option><option value="other">Other side from the words</option></select>
+            </label>
             <label class="check"><input type="checkbox" name="showMeaning"> Show the meaning under each bhajan</label>
             <label class="check"><input type="checkbox" name="showSinger"> Show the singer and pitch under the title</label>
             <label class="check"><input type="checkbox" name="titleSlide"> Start with a title slide</label>
@@ -491,7 +499,7 @@
   </div>
 </div>
 
-<script src="config.js?v=2026.12.12-25"></script>
+<script src="config.js?v=2026.12.12-41"></script>
 <script>
 (() => {
   'use strict';
@@ -552,6 +560,7 @@
     $('#btn-video').textContent = status.video ? 'Darshan video' : 'Video is off';
     $('#scroll-note').hidden = !status.scroll;
     showNextMode((status.settings || {}).nextMode || 'two');
+    showNextPos((status.settings || {}).nextPos || 'words');
     showTicker(status.ticker, status.banner);
     showTitleSlide(status.titleSlide);
     showPhoto(status.photo);
@@ -588,6 +597,12 @@
   });
 
   /* ---------- Live: upcoming box ---------- */
+  function showNextPos(m) { document.querySelectorAll('#next-pos [data-pos]').forEach(b => b.classList.toggle('on', b.dataset.pos === m)); }
+  document.querySelectorAll('#next-pos [data-pos]').forEach(b => b.addEventListener('click', () => {
+    showNextPos(b.dataset.pos);
+    if (sf.nextPos) sf.nextPos.value = b.dataset.pos;
+    if (status) send('settings', { settings: { nextPos: b.dataset.pos } }); else saveRemote({ settings: { nextPos: b.dataset.pos } });
+  }));
   function showNextMode(m) { document.querySelectorAll('#next-mode [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === m)); }
   document.querySelectorAll('#next-mode [data-mode]').forEach(b => b.addEventListener('click', () => {
     showNextMode(b.dataset.mode);
@@ -991,6 +1006,7 @@
       const e = (d.edits || {}).__title__ || {};
       showTitleSlide({ title: e.title || '', sub: e.sub || '', cover: d.cover || '' });
       showNextMode(st.nextMode || 'two');
+      showNextPos(st.nextPos || 'words');
       showPhoto(d.photo);
       let tpls = null; try { tpls = await (await fetch('templates/index.json', { cache: 'no-store' })).json(); } catch { }
       fillSettings(st, tpls);

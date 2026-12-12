@@ -27,6 +27,7 @@
     logoBacking: 'design',   // soft glass behind the logos: 'design' (as the design suggests), 'on', 'off'
     showClock: true,
     nextMode: 'two',    // Next box: 'two' (Next + After that), 'one' (Next only), 'off'
+    nextPos: 'words',   // Next box: 'words' (bottom corner under the bhajan words) or 'other' (the other bottom corner)
     layouts: {},        // per design: positions/sizes people dragged in "Arrange" mode
     videoSide: 'left',
     videoWidth: 45,     // % of the slide width
@@ -626,14 +627,39 @@
     renderPhoto(p);
     slideEl.innerHTML = slideHtml(p, colClass);
     renderNext(p);
+    placeNext();
     applyLayout();
     reserveFoot();
     fitText();
   }
   // The words end just above whatever sits at the bottom (the Next box or the clock), so
   // they get all the height that's actually free.
+  // The Next box sits in the bottom corner under the bhajan words, or (Settings: "other side") in the other bottom corner.
+  function placeNext() {
+    const s = nextBox.style;
+    s.left = s.right = s.bottom = s.maxWidth = s.minWidth = '';
+    const col = slideEl.querySelector('.duo-lyr') || slideEl.querySelector('.col');
+    if (!col || col.classList.contains('full')) return;
+    const x0 = col.offsetLeft, x1 = x0 + col.offsetWidth;
+    const side = x1 - x0 > 1400 ? 'middle' : (x0 + x1) / 2 < 960 ? 'left' : 'right';
+    if (state.settings.nextPos === 'other' && side === 'right') {          // words on the right: bottom left, above the clock
+      s.right = 'auto'; s.left = '40px'; s.bottom = 'calc(var(--foot, 40px) + 86px)'; s.minWidth = '0'; s.maxWidth = Math.max(380, x0 - 70) + 'px';
+    } else if (state.settings.nextPos === 'other' && side === 'left') {    // words on the left: bottom right
+      s.minWidth = '0'; s.maxWidth = Math.max(380, 1920 - x1 - 80) + 'px';
+    } else {                                                                 // under the words, lined up with their right edge
+      s.right = Math.max(38, Math.round(1920 - x1 + 10)) + 'px';
+      if (side === 'left') { s.minWidth = '0'; s.maxWidth = Math.min(1080, Math.round(x1 - x0 - 240)) + 'px'; }   // clear of the clock
+    }
+  }
   function reserveFoot() {
-    const h = el => (!el || el.hidden || getComputedStyle(el).display === 'none') ? 0 : el.getBoundingClientRect().height / (stageScale || 1);
+    // leave room at the bottom of the words only for what actually sits under them
+    const cols = [...slideEl.querySelectorAll('.col')].map(c => c.getBoundingClientRect());
+    const h = el => {
+      if (!el || el.hidden || getComputedStyle(el).display === 'none') return 0;
+      const r = el.getBoundingClientRect();
+      if (cols.length && !cols.some(c => r.right > c.left && r.left < c.right)) return 0;
+      return r.height / (stageScale || 1);
+    };
     stage.style.setProperty('--foot-space', Math.round(Math.max(h(nextBox), h($('#clock')), 40) + 18) + 'px');
   }
 
@@ -681,17 +707,33 @@
     const col = slideEl.querySelector('.col');
     if (!col) return;
     const box = col.querySelector('.panel') || col;
-    let k = zoom;
-    stage.style.setProperty('--k', k);
-    const over = () => box.scrollHeight > box.clientHeight + 2 || box.scrollHeight > col.clientHeight + 2 || col.scrollHeight > col.clientHeight + 2 || box.scrollWidth > box.clientWidth + 2;
-    let guard = 0;
     const sc = box.querySelector('.scroller');
-    const floor = sc && scrollMode() ? (sc.classList.contains('s-lyrics') ? 0.72 : 0.6) * zoom : 0.42;   // below this size, scroll instead of shrinking
-    const shrink = () => { while (over() && k > floor && guard++ < 60) { k -= 0.04; stage.style.setProperty('--k', k.toFixed(2)); } };
-    shrink();
-    // Zoomed in but no room: the lyrics matter more than the meaning, so drop the meaning and try again.
+    const sung = box !== col && !!box.querySelector('.s-lyrics');   // bhajans, prayers and other sung words
+    const lines = [...col.querySelectorAll('.s-lyrics > div')];
+    let k = zoom, guard = 0;
+    const setK = v => { k = v; stage.style.setProperty('--k', v.toFixed(2)); };
+    const over = () => box.scrollHeight > box.clientHeight + 2 || box.scrollHeight > col.clientHeight + 2 || col.scrollHeight > col.clientHeight + 2 || box.scrollWidth > box.clientWidth + 2;
+    const wraps = () => lines.some(d => d.offsetHeight > parseFloat(getComputedStyle(d).lineHeight) * 1.5);
+    box.style.removeProperty('--mk');
+    if (sung) {
+      // Sung words are shown as big as they can be: they start large and come down until the whole bhajan,
+      // with its meaning, fits without any line breaking in two. They never go below the text size (A+ / A−).
+      col.classList.add('top');   // the words always start in the same place, at the top
+      box.classList.add('grow');
+      setK(zoom * 1.6);
+      while ((over() || wraps()) && k > zoom + 0.001 && guard++ < 40) setK(Math.max(zoom, k - 0.04));
+      if (!over() && !(zoom <= 1 && wraps())) return;
+    } else setK(zoom);
+    // Not enough room at the text size. The meaning always stays: it gets a little smaller first (down to 80%).
     const meaning = col.querySelector('.s-meaning');
-    if (zoom > 1 && meaning && k < zoom - 0.05) { meaning.remove(); k = zoom; guard = 0; stage.style.setProperty('--k', k); shrink(); }
+    if (sung && meaning) { let mk = 1; while (over() && mk > 0.81) { mk -= 0.05; box.style.setProperty('--mk', mk.toFixed(2)); } }
+    // Then the words come down a little (to about three-quarters), and only then does the bhajan scroll.
+    const floor = sc && scrollMode() ? (sc.classList.contains('s-lyrics') ? 0.72 : 0.6) * zoom : 0.42;
+    guard = 0;
+    const shrink = () => { while (over() && k > floor && guard++ < 60) setK(k - 0.04); };
+    shrink();
+    // Other slides (not sung words), zoomed in with no room: drop the meaning and try again.
+    if (!sung && zoom > 1 && meaning && k < zoom - 0.05) { meaning.remove(); setK(zoom); guard = 0; shrink(); }
     if (sc && scrollMode() && over()) {
       box.classList.add('scrolling');
       sc.insertAdjacentHTML('afterend', '<div class="s-more" aria-hidden="true">▾ more</div>');
@@ -700,11 +742,9 @@
       return;
     }
     // Prefer each lyric line on one line: shrink a little more if a line wraps.
-    const lines = [...col.querySelectorAll('.s-lyrics > div')];
     if (!lines.length || zoom > 1) return; // when the text is zoomed in, bigger matters more than one-line lyrics
-    const wraps = () => lines.some(d => d.offsetHeight > parseFloat(getComputedStyle(d).lineHeight) * 1.5);
     guard = 0;
-    while (wraps() && k > 0.74 * zoom && guard++ < 30) { k -= 0.03; stage.style.setProperty('--k', k.toFixed(2)); }
+    while (wraps() && k > 0.74 * zoom && guard++ < 30) setK(k - 0.03);
   }
 
   function renderNext(p) {
@@ -737,19 +777,25 @@
     panel.classList.toggle('more-below', s.scrollTop + s.clientHeight < s.scrollHeight - 4);
     panel.classList.toggle('more-above', s.scrollTop > 4);
   }
+  // frac 1 = a full screen of words less one line, so the last line stays in view and fewer presses are needed
+  function pageStep(s, frac) {
+    if (frac < 1) return s.clientHeight * frac;
+    const line = parseFloat(getComputedStyle(s).fontSize) * 1.3;
+    return Math.max(s.clientHeight * 0.5, s.clientHeight - line);
+  }
   function stepScroll(dir, frac) {
     const s = scroller(); if (!s) return false;
     const behavior = stage.classList.contains('no-motion') ? 'auto' : 'smooth';
-    if (dir > 0 && s.scrollTop + s.clientHeight < s.scrollHeight - 4) { s.scrollBy({ top: s.clientHeight * frac, behavior }); return true; }
-    if (dir < 0 && s.scrollTop > 4) { s.scrollBy({ top: -s.clientHeight * frac, behavior }); return true; }
+    if (dir > 0 && s.scrollTop + s.clientHeight < s.scrollHeight - 4) { s.scrollBy({ top: pageStep(s, frac), behavior }); return true; }
+    if (dir < 0 && s.scrollTop > 4) { s.scrollBy({ top: -pageStep(s, frac), behavior }); return true; }
     return false;
   }
-  function advance(frac = 0.8) {
+  function advance(frac = 1) {
     if (stepScroll(1, frac)) return;
     if (live) { if (liveQueue.length) projectSong(liveQueue[0]); return; }
     go(cur + 1);
   }
-  function retreat(frac = 0.8) {
+  function retreat(frac = 1) {
     if (stepScroll(-1, frac)) return;
     if (live) { endLive(); return; }   // Back at the top of a projected bhajan returns to the deck slide you were on
     go(cur - 1, true);
@@ -1291,6 +1337,7 @@
       out[k] = typeof d === 'number' ? (Number.isFinite(+x) ? +x : d) : typeof d === 'boolean' ? !!x : String(x ?? '');
     }
     if ('maxLines' in out) out.maxLines = Math.max(4, Math.min(20, out.maxLines));
+    if ('nextPos' in out) out.nextPos = out.nextPos === 'other' || out.nextPos === 'video' ? 'other' : 'words';
     return out;
   }
   async function applySettings(values) {

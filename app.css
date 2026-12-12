@@ -387,3 +387,12 @@ body.arranging #controls { display: none; }
   box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.6);
 }
 body.arranging #photo.on { pointer-events: auto; }
+
+/* ---------- Sung words sized to fit: start at the top, as big as they fit (see fitMain in app.js) ---------- */
+.col.top { justify-content: flex-start; }
+.panel.grow { padding: clamp(24px, calc(30px * var(--k) + 6px), 46px) clamp(36px, calc(40px * var(--k) + 12px), 66px); }
+.panel.grow .s-title { font-size: clamp(36px, calc(50px * var(--k)), 66px); }
+.panel.grow .s-lead { font-size: clamp(26px, calc(30px * var(--k)), 40px); }
+.panel.grow .pitch { font-size: clamp(22px, calc(26px * var(--k)), 32px); }
+.panel.grow .s-rule { margin: clamp(12px, calc(16px * var(--k)), 22px) 0; }
+.panel.grow .s-meaning { font-size: clamp(24px, calc(28px * var(--k) * var(--mk, 1)), calc(38px * var(--mk, 1))); max-width: 40em; }
