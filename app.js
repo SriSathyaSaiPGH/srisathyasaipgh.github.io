@@ -680,7 +680,17 @@
     const side = x1 - x0 > 1400 ? 'middle' : (x0 + x1) / 2 < 960 ? 'left' : 'right';
     // the clock sits on the side away from the words (Swami's side); slides with words across the middle keep it where it was
     if (side !== 'middle') stage.classList.toggle('clock-right', side === 'left');
-    const other = state.settings.nextPos === 'other' || col.classList.contains('l1');   // layout 1: always on Swami's side
+    // layout 1: always on Swami's side; layout 2: always on the meaning's side; so the words run down to the bottom
+    const other = state.settings.nextPos === 'other' || col.classList.contains('l1') || (col.classList.contains('duo-lyr') && !slideEl.querySelector('.duo-side'));
+    const clock = $('#clock'), clockOn = clock && !clock.hidden && getComputedStyle(clock).display !== 'none';
+    if (slideEl.querySelector('.duo-side') && side !== 'middle') {
+      // layout 3: along the bottom, next to the clock, under the words and the meaning (which both end above it)
+      const cw = clockOn ? clock.offsetWidth + 16 : 0, edge = 40 + cw;
+      s.minWidth = '0'; s.maxWidth = (1920 - edge - 40 - 120) + 'px';
+      if (side === 'left') s.right = edge + 'px';                             // clock bottom right, Next to its left
+      else { s.right = 'auto'; s.left = (parseFloat(getComputedStyle(stage).getPropertyValue('--clock-left')) || 40) + cw + 'px'; }
+      return;
+    }
     if (other && side === 'right') {          // words on the right: bottom left, above the clock
       s.right = 'auto'; s.left = '40px'; s.bottom = 'calc(var(--foot, 40px) + 86px)'; s.minWidth = '0'; s.maxWidth = Math.max(380, x0 - 70) + 'px';
     } else if (other && side === 'left') {    // words on the left: bottom right, above the clock
@@ -691,17 +701,20 @@
     }
   }
   function reserveFoot() {
-    // leave room at the bottom of the words only for what actually sits under them
-    const cols = [...slideEl.querySelectorAll('.col')].map(c => c.getBoundingClientRect());
-    const h = el => {
+    // Each column (the words; in layouts 2 and 3 also the meaning) leaves room at the bottom only for what actually
+    // sits under it (the Next box or the clock). With nothing under it, it runs down to near the bottom of the slide.
+    const sr = stage.getBoundingClientRect(), k = stageScale || 1;
+    const foot = parseFloat(getComputedStyle(stage).getPropertyValue('--foot')) || 40;
+    const h = (el, c) => {   // how far up from the bottom of the slide the item reaches, over this column
       if (!el || el.hidden || getComputedStyle(el).display === 'none') return 0;
       const r = el.getBoundingClientRect();
-      if (cols.length && !cols.some(c => r.right > c.left && r.left < c.right)) return 0;
-      return r.height / (stageScale || 1);
+      return r.right > c.left && r.left < c.right && r.height ? 1080 - (r.top - sr.top) / k : 0;
     };
-    // nothing under the words (layout 1, or the Next box on the other side): they run down to the clock's line
-    const under = Math.max(h(nextBox), h($('#clock')));
-    stage.style.setProperty('--foot-space', (under ? Math.round(under + 18) : 0) + 'px');
+    stage.style.setProperty('--foot-space', '0px');
+    slideEl.querySelectorAll('.col').forEach(col => {
+      const c = col.getBoundingClientRect(), top = Math.max(h(nextBox, c), h($('#clock'), c));
+      col.style.setProperty('--foot-space', (top ? Math.round(top + 18 - foot) : -20) + 'px');
+    });
   }
 
   function leadHtml(it) {
