@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Devotional Session Slides</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🪔</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link id="template-fonts" rel="stylesheet" href="">
+<link rel="stylesheet" href="app.css?v=2026.12.12-46">
+</head>
+<body>
+
+<main id="viewport" aria-live="polite">
+  <div id="stage">
+    <div class="bg" id="bg-a"></div>
+    <div class="bg" id="bg-b"></div>
+    <div id="video-frame" aria-hidden="true"><div id="yt-player"></div></div>
+    <div id="photo" aria-hidden="true"><img alt=""></div>
+    <div id="slide"></div>
+    <div id="next-box" hidden></div>
+    <div id="logos"></div>
+    <div id="banner" hidden></div>
+    <div id="clock" hidden></div>
+    <div id="ticker" hidden><div class="tk-label">Announcements</div><div class="tk-window"><div class="tk-track"></div></div></div>
+    <div id="blackout" hidden></div>
+  </div>
+</main>
+
+<div id="loading">Loading the song list…</div>
+
+<div id="arrange-bar" hidden>
+  <strong>Arrange</strong>
+  <span id="arrange-sel"></span>
+  <button data-arrange-size="-0.05" title="Smaller (−)">Smaller</button>
+  <button data-arrange-size="0.05" title="Bigger (+)">Bigger</button>
+  <button data-arrange="reset" id="arrange-reset">Put back</button>
+  <span class="sep"></span>
+  <button data-arrange="prev" title="Previous slide (Page Up)">‹ Slide</button>
+  <button data-arrange="next" title="Next slide (Page Down)">Slide ›</button>
+  <button data-arrange="reset-all">Reset all</button>
+  <button data-arrange="done" class="primary">Done</button>
+</div>
+
+<div id="toast" role="status" hidden></div>
+
+<script src="config.js?v=2026.12.12-46"></script>
+<script src="app.js?v=2026.12.12-46"></script>
+</body>
+</html>

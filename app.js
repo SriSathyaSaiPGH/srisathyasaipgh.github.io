@@ -1377,7 +1377,7 @@
   }
 
   /* ---------------- control page link ---------------- */
-  // The control page (control.html) talks to this window through a BroadcastChannel (same browser, instant).
+  // The control page (the site's main address, index.html) talks to this window through a BroadcastChannel (same browser, instant).
   const myId = Math.random().toString(36).slice(2, 9);
   const chan = 'BroadcastChannel' in window ? new BroadcastChannel('bhajan-slides') : null;
   function slideListForControl() {
@@ -1474,8 +1474,10 @@
   document.addEventListener('fullscreenchange', () => broadcastStatus());
   document.addEventListener('visibilitychange', () => broadcastStatus());
   function openControls() {
-    const w = window.open('control.html', 'bhajan-controls', 'width=560,height=900');
-    if (!w) toast('Your browser blocked the new window. Open srisathyasaipgh.github.io/control.html in a new window instead.', true, 9000);
+    // Usually the control page opened this window: bring that one forward instead of opening a second one.
+    try { if (window.opener && !window.opener.closed && window.opener.location.origin === location.origin) { window.opener.focus(); toast('The control page is in the window that opened these slides.', false, 4000); return; } } catch { /* not ours */ }
+    const w = window.open('./', 'bhajan-controls', 'width=560,height=900');
+    if (!w) toast('Your browser blocked the new window. Open srisathyasaipgh.github.io in a new window instead.', true, 9000);
   }
 
   // Changes saved on another laptop (or from a phone) reach this screen within about 20 seconds.
