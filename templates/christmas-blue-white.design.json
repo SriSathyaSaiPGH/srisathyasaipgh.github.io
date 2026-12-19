@@ -1,0 +1,57 @@
+{
+  "name": "Christmas blue white",
+  "fonts": "https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=DM+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap",
+  "titleFont": "'Poppins', 'Segoe UI', Arial, sans-serif",
+  "bodyFont": "'DM Sans', 'Segoe UI', Arial, sans-serif",
+  "defaultTone": "dark",
+  "ink": "#F7FAFF",
+  "soft": "#C4D7F5",
+  "accent": "#F3C969",
+  "titleInk": "#FFFFFF",
+  "panel": "rgba(8, 28, 66, 0.55)",
+  "box": "rgba(6, 24, 60, 0.84)",
+  "strip": "rgba(5, 20, 50, 0.94)",
+  "stripInk": "#F7FAFF",
+  "rule": "rgba(196, 215, 245, 0.24)",
+  "backgrounds": {
+    "title": [
+      {
+        "src": "christmas-blue-white--title.jpg"
+      }
+    ],
+    "lyrics": [
+      {
+        "src": "christmas-blue-white--stars.jpg"
+      },
+      {
+        "src": "christmas-blue-white--icicles.jpg"
+      },
+      {
+        "src": "christmas-blue-white--icicles-2.jpg"
+      }
+    ],
+    "info": [
+      {
+        "src": "christmas-blue-white--stars.jpg"
+      }
+    ],
+    "card": [
+      {
+        "src": "christmas-blue-white--moon-houses.jpg"
+      }
+    ],
+    "darshan": [
+      {
+        "src": "christmas-blue-white--stars.jpg"
+      }
+    ]
+  },
+  "logoBacking": true,
+  "layout": {
+    "title": {
+      "dx": 0,
+      "dy": -80,
+      "s": 1
+    }
+  }
+}
