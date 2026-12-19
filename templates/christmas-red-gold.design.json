@@ -1,0 +1,50 @@
+{
+  "name": "Christmas (red and gold)",
+  "fonts": "https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=Montserrat:ital,wght@0,400;0,500;0,600;1,400&display=swap",
+  "titleFont": "'Playfair Display', Georgia, serif",
+  "bodyFont": "'Montserrat', 'Segoe UI', Arial, sans-serif",
+  "defaultTone": "dark",
+  "ink": "#FFF6E8",
+  "soft": "#F6D99A",
+  "accent": "#F0C232",
+  "titleInk": "#FFE7A6",
+  "panel": "rgba(72, 4, 6, 0.55)",
+  "box": "rgba(62, 4, 6, 0.84)",
+  "strip": "rgba(48, 3, 5, 0.94)",
+  "stripInk": "#FFF6E8",
+  "rule": "rgba(255, 231, 166, 0.22)",
+  "backgrounds": {
+    "title": [
+      {
+        "src": "christmas-red-gold--title.jpg"
+      }
+    ],
+    "lyrics": [
+      {
+        "src": "christmas-red-gold--garland-1.jpg"
+      },
+      {
+        "src": "christmas-red-gold--garland-2.jpg"
+      },
+      {
+        "src": "christmas-red-gold--title.jpg"
+      }
+    ],
+    "info": [
+      {
+        "src": "christmas-red-gold--stockings.jpg"
+      }
+    ],
+    "card": [
+      {
+        "src": "christmas-red-gold--gifts.jpg"
+      }
+    ],
+    "darshan": [
+      {
+        "src": "christmas-red-gold--garland-1.jpg"
+      }
+    ]
+  },
+  "logoBacking": true
+}
